@@ -325,7 +325,8 @@ library; its license needs checking before any use.
   `(long)(seed + slot)` overflow or the book removal makes the test fail, so the test can detect
   these mistakes.
 * `LcgRandom` reproduces `LegacyRandomSource` call for call, including `nextInt(n)` rejection
-  sampling, `nextDouble`'s float constant and `nextGaussian` (`LcgTest`).
+  sampling and `nextGaussian` (`LcgTest`). (`nextDouble`'s constant `1.110223E-16F` is exactly
+  2^-53, so it also equals `java.util.Random#nextDouble`.)
 * Single-thread cost of the simulator: full table 3.6–5.3 µs, costs only 0.13 µs, one seed over
   all 16 bookshelf counts 44 µs. That is fast enough for the seed crack (2^16 candidates) and for
   planner searches over thousands of throws, so there is no separate optimized reimplementation.
