@@ -1,0 +1,38 @@
+# Phase 3 in singleplayer. The integrated server is a NeoForge server, which sends the full
+# enchantment seed, so nothing is cracked: the mod reports the seed and later observations only
+# verify it. Compared against the server's real value (/data get entity Dev XpSeed).
+# Run: scripts/run-harness.sh harness/phase3-singleplayer.txt
+timeout 200
+run gamemode creative
+run tp Dev 0.5 -60 0.5 0 0
+table 0 -60 3 15
+run give Dev diamond_sword
+run give Dev book
+run give Dev iron_pickaxe
+wait 40
+clear-chat
+use-block 0 -60 3
+wait-screen EnchantmentScreen
+# A brand-new player's seed is 0 until the first enchant.
+expect ^\[EnchCrack\] Seed \(sent by the server\): 0$
+
+# Enchant the sword (menu slot 29 = hotbar 0): the seed changes.
+click 29 0 QUICK_MOVE
+wait 20
+clear-chat
+enchant 2
+capture sent ^\[EnchCrack\] Seed \(sent by the server\): (-?\d+)$
+click 0 0 QUICK_MOVE
+wait 10
+run data get entity Dev XpSeed
+capture real ^Dev has the following entity data: (-?\d+)$
+assert-equal ${sent} ${real}
+
+# The book (hotbar 1): the table must match the server's seed, so no warning.
+clear-chat
+click 30 0 QUICK_MOVE
+wait 40
+expect-not doesn't match
+run enchcrack seed
+expect ^Enchantment seed: cracked, ${real} \(sent by the server\), matches 1 table reading$
+expect ^Seed bits sent by the server: all 32 \(NeoForge server\)$

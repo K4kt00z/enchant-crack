@@ -1,6 +1,7 @@
 package dev.alex.enchcrack;
 
 import com.mojang.logging.LogUtils;
+import dev.alex.enchcrack.client.EnchCrackClient;
 import dev.alex.enchcrack.command.EnchCrackCommands;
 import dev.alex.enchcrack.config.EnchCrackConfig;
 import dev.alex.enchcrack.mixin.LegacyRandomSourceAccessor;
@@ -31,6 +32,7 @@ public final class EnchCrack {
 
         modBus.addListener(EnchCrack::onClientSetup);
         NeoForge.EVENT_BUS.addListener(EnchCrackCommands::register);
+        EnchCrackClient.register(NeoForge.EVENT_BUS);
     }
 
     private static void onClientSetup(FMLClientSetupEvent event) {

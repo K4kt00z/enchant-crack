@@ -7,9 +7,9 @@ to use for a dummy enchant, which slot gives the result you asked for).
 
 Servers don't need the mod. It registers no network channels, so it can join vanilla servers.
 
-> **Status:** early development. Done so far: the project skeleton (commands, config, mixin
-> setup) and the simulation core (an exact model of the enchanting table, checked against the
-> real game, and the RNG math). Cracking and planning are not implemented yet. See
+> **Status:** early development. Done so far: the project skeleton, the simulation core (an
+> exact model of the enchanting table, checked against the real game), and cracking the
+> enchantment seed. Cracking the player RNG and planning are not implemented yet. See
 > [`docs/MECHANICS.md`](docs/MECHANICS.md) for the game mechanics this is built on.
 
 ## Requirements
@@ -35,9 +35,9 @@ tests. To run only the tests:
 
 The first build downloads and decompiles Minecraft, which takes a few minutes.
 
-Some tests start a real headless Minecraft server in a temporary directory. The largest drives vanilla's
-enchanting table with real bookshelves and checks that the simulator predicts every cost, hint
-and applied enchantment. Rough single-thread timings of the simulator are available with:
+Some tests start a real headless Minecraft server in a temporary directory. The largest drives
+vanilla's enchanting table with real bookshelves and checks that the simulator predicts every
+cost, hint and applied enchantment. Rough single-thread timings are available with:
 
 ```bash
 ./gradlew test -Pbenchmarks --tests '*Benchmark'
@@ -68,10 +68,52 @@ The exit code is 0 only if every check passed. Without a display, the script use
 and Mesa's software OpenGL renderer. Script syntax is documented in
 `src/devharness/java/dev/alex/enchcrack/devharness/HarnessMod.java`.
 
+| Script | Where it runs | What it checks |
+|---|---|---|
+| `harness/phase1-smoke.txt` | singleplayer | commands are registered and run client-side |
+| `harness/phase3-singleplayer.txt` | singleplayer (a NeoForge server) | the full seed sent by the server is reported and matches the real one |
+| `harness/phase3-vanilla.txt` | a vanilla server | the seed is cracked from the table and matches the real one, at two bookshelf counts and with rapid item swaps |
+
+Scripts for a vanilla server need one running. `scripts/vanilla-server.sh` downloads the
+official 1.21.1 server, checks its SHA-1 and starts it with a fresh flat world, offline mode and
+the dev player as operator. Running it means accepting
+[Mojang's EULA](https://aka.ms/MinecraftEULA), which the flag confirms:
+
+```bash
+scripts/vanilla-server.sh --accept-eula
+```
+
+Then, in another terminal:
+
+```bash
+scripts/run-harness.sh harness/phase3-vanilla.txt localhost:25565
+```
+
+To test with a laggy connection, put `scripts/latency-proxy.py` in between, for example
+`scripts/latency-proxy.py 25566 25565 150` for a 300 ms round trip, and connect the harness to
+`localhost:25566`.
+
 ## Installing
 
 Put `enchcrack-<version>.jar` into the `mods` folder of a NeoForge 1.21.1 **client**. Don't
 install it on servers; it does nothing there.
+
+## Cracking the enchantment seed
+
+Open an enchanting table and put in any item it can enchant. The mod reads what the table
+shows and works out your enchantment seed, usually from the first item. If it needs more, it
+says in chat what to do next, for example "put in the Book" or "set the bookshelves to 7, then
+put the Diamond Sword back in". When it has the seed it says `Seed cracked: <seed>`.
+
+* On **vanilla servers** (and other servers without NeoForge) the client is only sent 16 of
+  the seed's 32 bits, so the rest is searched: 65,536 candidates, a few milliseconds.
+* On **NeoForge servers** (and in singleplayer) the full seed is sent, so nothing needs
+  cracking. The table only double-checks it.
+* If a server sends fake seed bits, the mod notices after two contradictions and searches all
+  4 billion seeds instead. That needs about three setups with different bookshelf counts and
+  takes several seconds each. Progress shows above the hotbar; `/enchcrack seed cancel` stops it.
+
+Enchanting changes the seed; the mod notices and starts again.
 
 ## Commands
 
@@ -81,7 +123,11 @@ server.
 | Command | What it does |
 |---|---|
 | `/enchcrack` or `/enchcrack help` | List the commands |
-| `/enchcrack status` | Show the mod version and current settings |
+| `/enchcrack status` | Show the mod version, settings and cracking state |
+| `/enchcrack seed` | Show the enchantment seed cracking state |
+| `/enchcrack seed reset` | Forget the table readings and start over |
+| `/enchcrack seed cancel` | Stop a running seed search |
+| `/enchcrack seed fullsearch <true\|false>` | Ignore the seed bits the server sends and search all seeds |
 
 ## Configuration
 

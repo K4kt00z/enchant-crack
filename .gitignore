@@ -10,3 +10,4 @@ out/
 .vscode/
 repo/
 run-harness/
+run-vanilla/

@@ -331,6 +331,40 @@ library; its license needs checking before any use.
   all 16 bookshelf counts 44 µs. That is fast enough for the seed crack (2^16 candidates) and for
   planner searches over thousands of throws, so there is no separate optimized reimplementation.
 
+## Reading the table and cracking the seed (Phase 3)
+
+* **The stale window.** When the player puts an item in, the client shows it at once, but the
+  server's costs and clues for it arrive one round trip later. Costs don't depend on which
+  item it is (only on the seed, the bookshelf power and enchantability > 0), so stale *costs*
+  are harmless, but stale *clues* belong to the previous item. Such a reading doesn't simply
+  fail: it rules out the true seed and can leave only wrong seeds that happen to fit. In
+  `SeedSearchTest`, a single stale reading left only wrong candidates in 8 of 40 trials, which
+  would be a confident wrong answer.
+* **The barrier.** After every change to the table's slots, the client sends
+  `ServerboundClientCommandPacket(REQUEST_STATS)` (what the vanilla Statistics screen sends).
+  `ServerGamePacketListenerImpl#handleClientCommand` runs on the server thread, after the click
+  that caused the change, and always answers with `ClientboundAwardStatsPacket`. The client
+  handles packets in order, so when that answer is applied (a mixin on
+  `ClientPacketListener#handleAwardStats`), the table data is current. A ping would not work:
+  `handlePingRequest` answers straight from the network thread, before the click is
+  processed. Tested through a proxy adding 150 ms each way, with items swapped every tick.
+* **The server only recomputes when the table's slots change.** Changing bookshelves while an
+  item sits in the table leaves the old costs on screen until the item is put back in. The
+  client computes the power with vanilla's own `EnchantingTableBlock#isValidBookShelf` and
+  `getEnchantPowerBonus` on its world, once when the slots change and again at the reading.
+  If the two differ, it drops the reading.
+* **Seed changes.** Only an enchant changes the seed in normal play. The client notices the
+  enchant button click (mixin on `MultiPlayerGameMode#handleInventoryButtonClick`) and confirms
+  it when the table's item comes back enchanted (the server may refuse a click). It also
+  notices when the known seed bits change.
+* **In game:** on a vanilla 1.21.1 server, the seed was cracked from a **single** table reading
+  in every run and matched `/data get entity Dev XpSeed`. In singleplayer (NeoForge), the seed
+  the server sent matched too. A brand-new player's seed is 0 in both, as §1 predicted.
+* **Search sizes:** with the 16 leaked bits, one reading leaves 3.3 candidates on average, and
+  following the advice cracks the seed in 1.55 readings on average. Searching all 2^32 seeds
+  (if a server sends fake bits) takes about 13 s on 3 threads with three readings at different
+  bookshelf counts.
+
 ## Differences from the prompt's assumptions
 
 1. **The client already knows 16 of the 32 seed bits** on vanilla servers, and **all 32** on NeoForge

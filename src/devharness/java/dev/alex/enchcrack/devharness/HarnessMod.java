@@ -5,7 +5,11 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.minecraft.FileUtil;
 import net.minecraft.client.Minecraft;
@@ -15,7 +19,14 @@ import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.level.block.EnchantingTableBlock;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
@@ -39,12 +50,24 @@ import org.slf4j.Logger;
  * </ol>
  * Script steps, one per line ({@code #} starts a comment):
  * <pre>
- * wait &lt;ticks&gt;          pause
- * run &lt;command&gt;         send a command without the leading slash (client commands run locally)
- * expect &lt;regex&gt;        a chat line since the last 'run' must match (waits up to 100 ticks)
- * expect-not &lt;regex&gt;    no chat line since the last 'run' may match (checked immediately)
- * log &lt;text&gt;            write to the log
+ * wait &lt;ticks&gt;                pause
+ * run &lt;command&gt;               clear the chat buffer, then send a command (no leading slash;
+ *                              client commands run locally)
+ * clear-chat                   forget chat lines seen so far
+ * expect &lt;regex&gt;              some chat line since the last clear must match (waits up to the timeout)
+ * expect-not &lt;regex&gt;          no chat line since the last clear may match (checked immediately)
+ * capture &lt;name&gt; &lt;regex&gt;      like expect; stores the regex's first group as ${name}
+ * assert-equal &lt;a&gt; &lt;b&gt;        compare two values (after ${name} substitution)
+ * timeout &lt;ticks&gt;             how long expect/capture/wait-screen wait (default 100)
+ * table &lt;x&gt; &lt;y&gt; &lt;z&gt; &lt;n&gt;     build an enchanting table at x y z with n bookshelves (uses /fill, /setblock)
+ * use-block &lt;x&gt; &lt;y&gt; &lt;z&gt;      right-click a block, as the player would
+ * wait-screen &lt;ClassName&gt;     wait until that screen (simple class name) is open
+ * click &lt;slot&gt; &lt;button&gt; &lt;type&gt;  click a slot of the open menu (type: PICKUP, QUICK_MOVE, ...)
+ * enchant &lt;slot&gt;               click enchanting-table button 0, 1 or 2
+ * close                        close the open screen
+ * log &lt;text&gt;                   write to the log
  * </pre>
+ * Every argument may use ${name} for a captured value.
  */
 @Mod(value = "enchcrack_devharness", dist = Dist.CLIENT)
 public final class HarnessMod {
@@ -61,6 +84,8 @@ public final class HarnessMod {
     private int stepIndex;
     private int timer;
     private int checks;
+    private int expectTimeout = EXPECT_TIMEOUT_TICKS;
+    private final Map<String, String> vars = new HashMap<>();
 
     public HarnessMod() {
         String script = System.getProperty("enchcrack.harness.script");
@@ -163,7 +188,7 @@ public final class HarnessMod {
         String line = steps.get(stepIndex);
         int space = line.indexOf(' ');
         String op = space < 0 ? line : line.substring(0, space);
-        String arg = space < 0 ? "" : line.substring(space + 1).strip();
+        String arg = substitute(space < 0 ? "" : line.substring(space + 1).strip());
         switch (op) {
             case "wait" -> {
                 if (timer == 0) {
@@ -179,23 +204,101 @@ public final class HarnessMod {
                 mc.player.connection.sendCommand(arg);
                 next();
             }
+            case "clear-chat" -> {
+                HarnessChat.clear();
+                next();
+            }
+            case "timeout" -> {
+                expectTimeout = Integer.parseInt(arg);
+                next();
+            }
             case "expect" -> {
                 Pattern pattern = Pattern.compile(arg);
                 if (HarnessChat.lines().stream().anyMatch(l -> pattern.matcher(l).find())) {
                     pass("expect " + arg);
                     next();
-                } else if (++timer > EXPECT_TIMEOUT_TICKS) {
-                    fail("expect " + arg + " -- chat since last run: " + HarnessChat.lines());
+                } else if (++timer > expectTimeout) {
+                    fail("expect " + arg + " -- chat since last clear: " + HarnessChat.lines());
                     next();
                 }
             }
             case "expect-not" -> {
                 Pattern pattern = Pattern.compile(arg);
                 if (HarnessChat.lines().stream().anyMatch(l -> pattern.matcher(l).find())) {
-                    fail("expect-not " + arg + " -- chat since last run: " + HarnessChat.lines());
+                    fail("expect-not " + arg + " -- chat since last clear: " + HarnessChat.lines());
                 } else {
                     pass("expect-not " + arg);
                 }
+                next();
+            }
+            case "capture" -> {
+                int sep = arg.indexOf(' ');
+                String name = arg.substring(0, sep);
+                Pattern pattern = Pattern.compile(arg.substring(sep + 1));
+                Optional<Matcher> match = HarnessChat.lines().stream().map(pattern::matcher).filter(Matcher::find).findFirst();
+                if (match.isPresent()) {
+                    vars.put(name, match.get().group(1));
+                    pass("capture " + name + " = " + match.get().group(1));
+                    next();
+                } else if (++timer > expectTimeout) {
+                    fail("capture " + arg + " -- chat since last clear: " + HarnessChat.lines());
+                    next();
+                }
+            }
+            case "assert-equal" -> {
+                String[] parts = arg.split(" ");
+                if (parts.length == 2 && parts[0].equals(parts[1])) {
+                    pass("assert-equal " + arg);
+                } else {
+                    fail("assert-equal " + arg);
+                }
+                next();
+            }
+            case "table" -> {
+                String[] p = arg.split(" ");
+                int x = Integer.parseInt(p[0]);
+                int y = Integer.parseInt(p[1]);
+                int z = Integer.parseInt(p[2]);
+                int shelves = Integer.parseInt(p[3]);
+                send(mc, String.format("fill %d %d %d %d %d %d air", x - 2, y, z - 2, x + 2, y + 1, z + 2));
+                send(mc, String.format("setblock %d %d %d enchanting_table", x, y, z));
+                List<BlockPos> offsets = EnchantingTableBlock.BOOKSHELF_OFFSETS;
+                for (int i = 0; i < shelves && i < offsets.size(); i++) {
+                    BlockPos o = offsets.get(i);
+                    send(mc, String.format("setblock %d %d %d bookshelf", x + o.getX(), y + o.getY(), z + o.getZ()));
+                }
+                next();
+            }
+            case "use-block" -> {
+                String[] p = arg.split(" ");
+                BlockPos pos = new BlockPos(Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2]));
+                LOGGER.info("[harness] use block {}", pos);
+                mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND,
+                        new BlockHitResult(Vec3.atCenterOf(pos), Direction.NORTH, pos, false));
+                next();
+            }
+            case "wait-screen" -> {
+                if (mc.screen != null && mc.screen.getClass().getSimpleName().equals(arg)) {
+                    pass("wait-screen " + arg);
+                    next();
+                } else if (++timer > expectTimeout) {
+                    fail("wait-screen " + arg + " -- screen is " + (mc.screen == null ? "none" : mc.screen.getClass().getSimpleName()));
+                    next();
+                }
+            }
+            case "click" -> {
+                String[] p = arg.split(" ");
+                int containerId = mc.player.containerMenu.containerId;
+                mc.gameMode.handleInventoryMouseClick(containerId, Integer.parseInt(p[0]), Integer.parseInt(p[1]),
+                        ClickType.valueOf(p[2]), mc.player);
+                next();
+            }
+            case "enchant" -> {
+                mc.gameMode.handleInventoryButtonClick(mc.player.containerMenu.containerId, Integer.parseInt(arg));
+                next();
+            }
+            case "close" -> {
+                mc.player.closeContainer();
                 next();
             }
             case "log" -> {
@@ -207,6 +310,18 @@ public final class HarnessMod {
                 next();
             }
         }
+    }
+
+    private String substitute(String text) {
+        for (Map.Entry<String, String> e : vars.entrySet()) {
+            text = text.replace("${" + e.getKey() + "}", e.getValue());
+        }
+        return text;
+    }
+
+    private static void send(Minecraft mc, String command) {
+        LOGGER.info("[harness] run /{}", command);
+        mc.player.connection.sendCommand(command);
     }
 
     private void next() {

@@ -5,7 +5,9 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [],
   "client": [
-    "LegacyRandomSourceAccessor"
+    "ClientPacketListenerMixin",
+    "LegacyRandomSourceAccessor",
+    "MultiPlayerGameModeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

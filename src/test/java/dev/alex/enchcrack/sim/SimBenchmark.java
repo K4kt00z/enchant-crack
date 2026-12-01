@@ -52,6 +52,24 @@ class SimBenchmark {
         });
     }
 
+    @Test
+    void fullSeedSearch(MinecraftServer server) {
+        // The fallback when a server falsifies the leaked seed bits: all 2^32 seeds, 3 threads.
+        Registry<Enchantment> registry = server.registryAccess().registryOrThrow(Registries.ENCHANTMENT);
+        int seed = 0x13579BDF;
+        ItemStack sword = new ItemStack(Items.DIAMOND_SWORD);
+        java.util.List<dev.alex.enchcrack.crack.Observation> obs = java.util.List.of(
+                dev.alex.enchcrack.crack.Observation.of(sword, 15, VanillaEnchantSim.simulate(seed, sword, 15, registry)),
+                dev.alex.enchcrack.crack.Observation.of(sword, 4, VanillaEnchantSim.simulate(seed, sword, 4, registry)),
+                dev.alex.enchcrack.crack.Observation.of(sword, 9, VanillaEnchantSim.simulate(seed, sword, 9, registry)));
+        long start = System.nanoTime();
+        dev.alex.enchcrack.crack.SeedSearch.Result r = dev.alex.enchcrack.crack.SeedSearch.search(
+                dev.alex.enchcrack.crack.KnownBits.NONE, obs, registry, 3, 4_000_000, new dev.alex.enchcrack.crack.SearchProgress(), () -> false);
+        System.out.printf("[bench] full 2^32 seed search, 3 observations, 3 threads: %.1f s, %s, %d cost survivors, %d candidates, found=%s%n",
+                (System.nanoTime() - start) / 1e9, r.status(), r.costSurvivors(), r.candidates().length,
+                java.util.Arrays.binarySearch(r.candidates(), seed) >= 0);
+    }
+
     static void report(String name, int iterations, IntConsumer body) {
         Random random = new Random(42);
         for (int i = 0; i < iterations / 4; i++) {
