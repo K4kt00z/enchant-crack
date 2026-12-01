@@ -1,0 +1,12 @@
+build/
+.gradle/
+run/
+runs/
+out/
+*.iml
+*.ipr
+*.iws
+.idea/
+.vscode/
+repo/
+run-harness/

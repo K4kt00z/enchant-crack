@@ -1,0 +1,21 @@
+# Phase 1 in-game smoke test: client commands are registered, run locally,
+# and print the expected output. Run with scripts/run-harness.sh harness/phase1-smoke.txt
+
+# The integrated server accepts ordinary server commands (harness sanity check).
+run time set day
+expect ^Set the time to
+
+# Bare root prints help.
+run enchcrack
+expect ^Enchant Cracker commands:
+expect ^/enchcrack status - show mod and cracking state$
+
+# Status shows the defaults from enchcrack-client.toml.
+run enchcrack status
+expect ^Enchant Cracker 0\.1\.0$
+expect ^Enabled: on$
+expect ^RNG guard: on$
+expect ^Throws per tick: 1$
+expect ^Bookshelves: fixed at 15$
+# If the command had gone to the server instead, it would answer with an error.
+expect-not Unknown or incomplete command

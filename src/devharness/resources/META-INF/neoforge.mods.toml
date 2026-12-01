@@ -1,0 +1,13 @@
+# Development-only helper mod. Never packaged into the release jar.
+modLoader="javafml"
+loaderVersion="[4,)"
+license="AGPL-3.0"
+
+[[mods]]
+modId="enchcrack_devharness"
+version="0.0.0"
+displayName="Enchant Cracker dev harness"
+description='''Creates a throwaway singleplayer world, runs a command script and records PASS/FAIL. Development use only.'''
+
+[[mixins]]
+config="enchcrack_devharness.mixins.json"

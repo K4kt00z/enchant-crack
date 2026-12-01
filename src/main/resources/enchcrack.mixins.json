@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.alex.enchcrack.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [],
+  "client": [
+    "LegacyRandomSourceAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
