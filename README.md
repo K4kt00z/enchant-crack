@@ -7,9 +7,10 @@ to use for a dummy enchant, which slot gives the result you asked for).
 
 Servers don't need the mod. It registers no network channels, so it can join vanilla servers.
 
-> **Status:** early development. The project skeleton (commands, config, mixin setup) is done.
-> Cracking and planning are not implemented yet. See [`docs/MECHANICS.md`](docs/MECHANICS.md)
-> for the game mechanics this is built on.
+> **Status:** early development. Done so far: the project skeleton (commands, config, mixin
+> setup) and the simulation core (an exact model of the enchanting table, checked against the
+> real game, and the RNG math). Cracking and planning are not implemented yet. See
+> [`docs/MECHANICS.md`](docs/MECHANICS.md) for the game mechanics this is built on.
 
 ## Requirements
 
@@ -33,6 +34,14 @@ tests. To run only the tests:
 ```
 
 The first build downloads and decompiles Minecraft, which takes a few minutes.
+
+Some tests start a real headless Minecraft server in a temporary directory. The largest drives vanilla's
+enchanting table with real bookshelves and checks that the simulator predicts every cost, hint
+and applied enchantment. Rough single-thread timings of the simulator are available with:
+
+```bash
+./gradlew test -Pbenchmarks --tests '*Benchmark'
+```
 
 ## Running in development
 

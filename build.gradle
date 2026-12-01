@@ -76,15 +76,23 @@ repositories {
 }
 
 dependencies {
+    // EphemeralTestServerProvider: a real MinecraftServer for tests that need levels and registries.
+    testImplementation "net.neoforged:testframework:${neo_version}"
     testImplementation platform("org.junit:junit-bom:${junit_version}")
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
 test {
-    useJUnitPlatform()
+    // Benchmarks only run on request: ./gradlew test -Pbenchmarks --tests '*Benchmark'
+    if (providers.gradleProperty('benchmarks').isPresent()) {
+        useJUnitPlatform { includeTags 'benchmark' }
+    } else {
+        useJUnitPlatform { excludeTags 'benchmark' }
+    }
     testLogging {
         events 'passed', 'skipped', 'failed'
+        showStandardStreams = true
         exceptionFormat = 'full'
     }
 }

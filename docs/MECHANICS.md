@@ -314,6 +314,22 @@ library; its license needs checking before any use.
 * Books: every enchantment is "primary" for `Items.BOOK`, and stream B_l removes one random entry
   when the list has more than one.
 
+## Verification (Phase 2)
+
+* `VanillaEnchantSim` (`src/main/java/dev/alex/enchcrack/sim`) implements §2 by calling vanilla's
+  `EnchantmentHelper` with a seeded `LegacyRandomSource`. `VanillaEnchantSimMenuTest` checks it
+  against the **real** `EnchantmentMenu` in a running server with real bookshelves: 68
+  table-enchantable items × bookshelf counts 0–16, 20 and 32 × 18 seeds, including the overflow
+  edges `Integer.MAX_VALUE`/`MIN_VALUE`. That is 23,256 menu states and 61,680 clues, plus
+  20,862 real slot clicks whose applied enchantments are compared too. All match. Breaking the
+  `(long)(seed + slot)` overflow or the book removal makes the test fail, so the test can detect
+  these mistakes.
+* `LcgRandom` reproduces `LegacyRandomSource` call for call, including `nextInt(n)` rejection
+  sampling, `nextDouble`'s float constant and `nextGaussian` (`LcgTest`).
+* Single-thread cost of the simulator: full table 3.6–5.3 µs, costs only 0.13 µs, one seed over
+  all 16 bookshelf counts 44 µs. That is fast enough for the seed crack (2^16 candidates) and for
+  planner searches over thousands of throws, so there is no separate optimized reimplementation.
+
 ## Differences from the prompt's assumptions
 
 1. **The client already knows 16 of the 32 seed bits** on vanilla servers, and **all 32** on NeoForge
