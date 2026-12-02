@@ -1,0 +1,10 @@
+# Joins a vanilla dedicated server (no mods) and checks that the mod works there.
+# Run: scripts/run-harness.sh harness/vanilla-server.txt localhost:25565
+# The server must have online-mode=false (the dev client is offline).
+wait 40
+run enchcrack status
+expect ^Enabled: on$
+# The command must be handled locally, not sent to the vanilla server.
+expect-not Unknown or incomplete command
+wait 100
+log still connected after 5 seconds

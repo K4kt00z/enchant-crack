@@ -1,0 +1,37 @@
+# Phase 7 on a dedicated server (vanilla or Paper): the client joins, the RNG is cracked from
+# throws, the guard blocks drops and sprinting, and the first predicted enchant verifies the server.
+# Run: scripts/vanilla-server.sh --accept-eula [--paper], then
+#      scripts/run-harness.sh harness/phase7-server.txt localhost:25565
+timeout 600
+wait 40
+run gamemode creative
+run tp Dev 0.5 -60 0.5 0 0
+table 0 -60 3 15
+# Hotbar: 0 cobblestone x64, 1 books x64 (menu slot 30)
+run give Dev cobblestone 64
+run give Dev book 64
+wait 40
+run enchcrack rng
+capture brand ^Server: .*\[(.+)\]$
+select 0
+clear-chat
+run enchcrack rng throw 8
+expect ^\[EnchCrack\] Player RNG cracked\.$
+wait 80
+# The guard: drop key and sprinting are blocked, the stack is untouched.
+drop
+drop
+wait 20
+expect-hotbar 0 64
+sprint
+assert-equal ${sprinting} false
+# The first predicted enchant decides whether prediction works here.
+use-block 0 -60 3
+wait-screen EnchantmentScreen
+click 30 0 QUICK_MOVE
+wait 20
+clear-chat
+enchant 0
+expect prediction works on this server
+run enchcrack rng
+expect ^Server: verified

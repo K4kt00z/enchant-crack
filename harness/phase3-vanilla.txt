@@ -1,0 +1,77 @@
+# Phase 3 on a vanilla server. Only the low 16 seed bits are sent, so the seed is cracked from
+# what the table shows, then compared against the server's real value.
+# Run: scripts/vanilla-server.sh --accept-eula   (in another terminal), then
+#      scripts/run-harness.sh harness/phase3-vanilla.txt localhost:25565
+timeout 200
+wait 40
+run gamemode creative
+run tp Dev 0.5 -60 0.5 0 0
+table 0 -60 3 15
+run give Dev diamond_sword
+run give Dev book
+run give Dev iron_pickaxe
+run give Dev golden_helmet
+wait 40
+clear-chat
+use-block 0 -60 3
+wait-screen EnchantmentScreen
+
+# A new player's seed is 0. Enchant the sword once to get a random seed.
+click 29 0 QUICK_MOVE
+wait 20
+enchant 2
+wait 20
+click 0 0 QUICK_MOVE
+wait 20
+run data get entity Dev XpSeed
+capture real ^Dev has the following entity data: (-?\d+)$
+
+# Book at 15 bookshelves: cracked, or told what to do next.
+clear-chat
+click 30 0 QUICK_MOVE
+expect ^\[EnchCrack\] (Seed cracked: -?\d+|\d+ seed candidates left\. Next: .+)$
+click 0 0 QUICK_MOVE
+wait 20
+# Iron pickaxe (hotbar 2), then golden helmet (hotbar 3). Shift-clicking an item out of the
+# table puts it in the last free inventory slot: sword -> 37, book -> 36, pickaxe -> 35, helmet -> 34.
+click 31 0 QUICK_MOVE
+wait 40
+click 0 0 QUICK_MOVE
+wait 20
+click 32 0 QUICK_MOVE
+wait 40
+click 0 0 QUICK_MOVE
+wait 20
+run enchcrack seed
+expect ^Enchantment seed: cracked, ${real}, matches 3 table readings$
+expect ^Seed bits sent by the server: 16 of 32 \(vanilla server\)$
+
+# Rebuild the table with 7 bookshelves: the cracked seed must still match, which checks the
+# client-side bookshelf count.
+close
+table 0 -60 3 7
+wait 40
+clear-chat
+use-block 0 -60 3
+wait-screen EnchantmentScreen
+click 35 0 QUICK_MOVE
+wait 40
+expect-not no longer matches
+expect-not No seed fits
+run enchcrack seed
+expect ^Enchantment seed: cracked, ${real}, matches 4 table readings$
+
+# Rapid swaps, one per tick: faster than the round trip when the server is laggy (run through
+# scripts/latency-proxy.py). Readings must only be taken once the server's data is current, so
+# every reading must still match the cracked seed.
+clear-chat
+click 0 0 QUICK_MOVE
+click 36 0 QUICK_MOVE
+click 0 0 QUICK_MOVE
+click 34 0 QUICK_MOVE
+wait 60
+expect-not no longer matches
+expect-not No seed fits
+expect-not something different
+run enchcrack seed
+expect ^Enchantment seed: cracked, ${real}, matches [56] table readings$

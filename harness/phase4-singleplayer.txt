@@ -1,0 +1,71 @@
+# Phase 4 in singleplayer: crack the player RNG from two enchantment seeds, follow it through
+# item throws, and predict the next seed. Ground truth: /enchcrack debug rng reads the real
+# state from the integrated server.
+# Run: scripts/run-harness.sh harness/phase4-singleplayer.txt
+timeout 200
+run gamemode creative
+run tp Dev 0.5 -60 0.5 0 0
+table 0 -60 3 15
+# Everything the test needs is given up front: /give itself uses the player RNG.
+# Hotbar: 0 diamond sword, 1 book, 2 iron pickaxe, 3 cobblestone x64, 4 golden helmet
+run give Dev diamond_sword
+run give Dev book
+run give Dev iron_pickaxe
+run give Dev cobblestone 64
+run give Dev golden_helmet
+wait 40
+use-block 0 -60 3
+wait-screen EnchantmentScreen
+
+# Two enchants in a row (the server sends each full seed): the RNG is cracked.
+clear-chat
+click 29 0 QUICK_MOVE
+wait 20
+enchant 2
+wait 20
+click 0 0 QUICK_MOVE
+wait 10
+click 30 0 QUICK_MOVE
+wait 20
+enchant 2
+expect ^\[EnchCrack\] Player RNG cracked\.$
+click 0 0 QUICK_MOVE
+wait 10
+run enchcrack debug rng
+expect ^Predicted RNG state: 0x[0-9a-f]{12}, matches the server$
+
+# Throw 5 cobblestone with the drop key: 20 RNG steps the mod must follow.
+close
+select 3
+wait 5
+drop
+wait 2
+drop
+wait 2
+drop
+wait 2
+drop
+wait 2
+drop
+wait 20
+run enchcrack debug rng
+expect ^Predicted RNG state: 0x[0-9a-f]{12}, matches the server$
+run enchcrack rng
+capture predicted ^Next enchantment seed: (-?\d+)$
+
+# The next enchant must produce exactly the predicted seed.
+select 0
+use-block 0 -60 3
+wait-screen EnchantmentScreen
+clear-chat
+click 31 0 QUICK_MOVE
+wait 20
+enchant 2
+expect ^\[EnchCrack\] Seed \(predicted from your RNG\): ${predicted}$
+wait 10
+run data get entity Dev XpSeed
+capture real ^Dev has the following entity data: (-?\d+)$
+assert-equal ${predicted} ${real}
+run enchcrack debug rng
+expect ^Predicted RNG state: 0x[0-9a-f]{12}, matches the server$
+expect-not not what the player RNG predicted

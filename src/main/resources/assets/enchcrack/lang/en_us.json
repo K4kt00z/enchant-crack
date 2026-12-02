@@ -1,0 +1,11 @@
+{
+  "enchcrack.configuration.title": "Enchant Cracker",
+  "enchcrack.configuration.enabled": "Enabled",
+  "enchcrack.configuration.guard": "RNG guard",
+  "enchcrack.configuration.rngGuard": "Block RNG-consuming actions",
+  "enchcrack.configuration.planner": "Planner",
+  "enchcrack.configuration.throwsPerTick": "Item throws per tick",
+  "enchcrack.configuration.varyBookshelves": "Planner may vary bookshelves",
+  "enchcrack.configuration.bookshelfCount": "Fixed bookshelf count",
+  "enchcrack.configuration.maxThrows": "Most item throws per plan"
+}

@@ -1,0 +1,146 @@
+plugins {
+    id 'java-library'
+    id 'idea'
+    id 'net.neoforged.moddev' version '2.0.149'
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = mod_id
+}
+
+// Minecraft 1.21.1 ships Java 21.
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+// Development-only helper mod that drives the game for in-game checks (see harness/).
+// It is never packaged into the release jar.
+sourceSets {
+    devharness {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+
+neoForge {
+    version = project.neo_version
+
+    parchment {
+        mappingsVersion = project.parchment_mappings_version
+        minecraftVersion = project.parchment_minecraft_version
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+        }
+        enchcrack_devharness {
+            sourceSet(sourceSets.devharness)
+        }
+    }
+
+    runs {
+        client {
+            client()
+            loadedMods = [mods."${mod_id}"]
+        }
+        // Headless scripted client: see scripts/run-harness.sh and harness/*.txt
+        harnessClient {
+            client()
+            sourceSet = sourceSets.devharness
+            loadedMods = [mods."${mod_id}", mods.enchcrack_devharness]
+            gameDirectory = project.file('run-harness')
+            programArguments.addAll '--width', '854', '--height', '480'
+            systemProperty 'enchcrack.harness.script', providers.gradleProperty('harnessScript').orElse('').get()
+            systemProperty 'enchcrack.harness.server', providers.gradleProperty('harnessServer').orElse('').get()
+        }
+        configureEach {
+            logLevel = org.slf4j.event.Level.DEBUG
+        }
+    }
+
+    // Unit tests run inside a bootstrapped FML environment (dedicated-server dist),
+    // so vanilla registries and items are available to tests.
+    unitTest {
+        enable()
+        testedMod = mods."${mod_id}"
+        loadedMods = [mods."${mod_id}"]
+    }
+}
+
+neoForge.addModdingDependenciesTo(sourceSets.devharness)
+
+repositories {
+    mavenCentral()
+    // LattiCG (MIT, see META-INF/licenses/LattiCG-LICENSE.txt), vendored because its Maven host is unreliable.
+    maven {
+        url = file('libs/maven')
+        content { includeGroup 'com.seedfinding' }
+    }
+}
+
+dependencies {
+    // Bundled into the mod jar with NeoForge's jar-in-jar, which also deduplicates it if another mod ships it.
+    jarJar(implementation('com.seedfinding:latticg')) {
+        version {
+            strictly '[1.07,2)'
+            prefer '1.07'
+        }
+    }
+    // Dev runs and unit tests load non-mod libraries from here.
+    additionalRuntimeClasspath 'com.seedfinding:latticg:1.07'
+    // EphemeralTestServerProvider: a real MinecraftServer for tests that need levels and registries.
+    testImplementation "net.neoforged:testframework:${neo_version}"
+    testImplementation platform("org.junit:junit-bom:${junit_version}")
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    // Benchmarks only run on request: ./gradlew test -Pbenchmarks --tests '*Benchmark'
+    if (providers.gradleProperty('benchmarks').isPresent()) {
+        useJUnitPlatform { includeTags 'benchmark' }
+    } else {
+        useJUnitPlatform { excludeTags 'benchmark' }
+    }
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        showStandardStreams = true
+        exceptionFormat = 'full'
+    }
+}
+
+// Expands ${...} placeholders in src/main/templates (mod metadata) from gradle.properties.
+var generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {
+    var replaceProperties = [
+            minecraft_version      : minecraft_version,
+            minecraft_version_range: minecraft_version_range,
+            neo_version            : neo_version,
+            neo_version_range      : neo_version_range,
+            loader_version_range   : loader_version_range,
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_license            : mod_license,
+            mod_version            : mod_version,
+            mod_authors            : mod_authors,
+            mod_description        : mod_description,
+    ]
+    inputs.properties replaceProperties
+    expand replaceProperties
+    from 'src/main/templates'
+    into 'build/generated/sources/modMetadata'
+}
+sourceSets.main.resources.srcDir generateModMetadata
+neoForge.ideSyncTask generateModMetadata
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+idea {
+    module {
+        downloadSources = true
+        downloadJavadoc = true
+    }
+}

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<metadata>
+  <groupId>com.seedfinding</groupId>
+  <artifactId>latticg</artifactId>
+  <versioning>
+    <latest>1.07</latest>
+    <release>1.07</release>
+    <versions><version>1.07</version></versions>
+  </versioning>
+</metadata>

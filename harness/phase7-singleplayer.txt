@@ -1,0 +1,28 @@
+# Phase 7 in singleplayer: a forced misprediction (the server-side player RNG is used behind the
+# mod's back) on a not-yet-verified server marks it incompatible and turns planning off.
+timeout 400
+run gamemode creative
+run tp Dev 0.5 -60 0.5 0 0
+table 0 -60 3 15
+# Hotbar: 0 cobblestone x64, 1 books x64 (menu slot 30)
+run give Dev cobblestone 64
+run give Dev book 64
+wait 40
+select 0
+clear-chat
+run enchcrack rng throw 8
+expect ^\[EnchCrack\] Player RNG cracked\.$
+wait 80
+run enchcrack debug consume 3
+use-block 0 -60 3
+wait-screen EnchantmentScreen
+click 30 0 QUICK_MOVE
+wait 20
+clear-chat
+enchant 0
+expect doesn't behave like vanilla
+wait 10
+run enchcrack rng
+expect ^Server: incompatible
+run enchcrack want diamond_sword with sharpness 1
+expect ^\[EnchCrack\] Planning is off

@@ -1,0 +1,30 @@
+# Phase 7 on a dedicated server: /give uses the player RNG for the pickup sound, which the client
+# can't see. The first predicted enchant after that is wrong, so the server is marked
+# incompatible and planning is turned off until reconnecting.
+timeout 600
+wait 40
+run gamemode creative
+run tp Dev 0.5 -60 0.5 0 0
+table 0 -60 3 15
+run give Dev cobblestone 64
+run give Dev book 64
+wait 40
+select 0
+clear-chat
+run enchcrack rng throw 8
+expect ^\[EnchCrack\] Player RNG cracked\.$
+wait 80
+run give Dev stone
+wait 20
+use-block 0 -60 3
+wait-screen EnchantmentScreen
+click 30 0 QUICK_MOVE
+wait 20
+clear-chat
+enchant 0
+expect doesn't behave like vanilla
+wait 10
+run enchcrack rng
+expect ^Server: incompatible
+run enchcrack want diamond_sword with sharpness 1
+expect ^\[EnchCrack\] Planning is off
