@@ -1,0 +1,80 @@
+# Phase 4 on a vanilla server: each enchantment seed is cracked from table readings, two seeds in
+# a row crack the player RNG, item throws are followed, and the next seed is predicted and
+# compared with the server's real value (/data get entity Dev XpSeed).
+# Run: scripts/vanilla-server.sh --accept-eula, then
+#      scripts/run-harness.sh harness/phase4-vanilla.txt localhost:25565
+timeout 300
+wait 40
+run gamemode creative
+run tp Dev 0.5 -60 0.5 0 0
+table 0 -60 3 15
+# /give uses the player RNG too, so everything is given before the first enchant.
+# Hotbar: 0 books x64 (menu slot 29), 1-3 iron pickaxes (30-32), 4 cobblestone x64, 5 golden helmet
+run give Dev book 64
+run give Dev iron_pickaxe
+run give Dev iron_pickaxe
+run give Dev iron_pickaxe
+run give Dev cobblestone 64
+run give Dev golden_helmet
+wait 40
+use-block 0 -60 3
+wait-screen EnchantmentScreen
+clear-chat
+
+# Enchant 1 draws seed s1. (Shift-clicking an enchanted item out puts it in the last free slot.)
+click 29 0 QUICK_MOVE
+wait 20
+enchant 2
+wait 20
+click 0 0 QUICK_MOVE
+wait 20
+# Two readings to crack s1 (a plain book goes back onto its stack), then enchant 2 draws s2.
+click 29 0 QUICK_MOVE
+wait 40
+click 0 0 QUICK_MOVE
+wait 20
+click 30 0 QUICK_MOVE
+wait 40
+enchant 2
+wait 20
+click 0 0 QUICK_MOVE
+wait 20
+# Two readings to crack s2: with s1, that cracks the player RNG.
+click 29 0 QUICK_MOVE
+wait 40
+click 0 0 QUICK_MOVE
+wait 20
+click 31 0 QUICK_MOVE
+expect ^\[EnchCrack\] Player RNG cracked\.$
+wait 20
+click 0 0 QUICK_MOVE
+wait 20
+
+# Throw 3 cobblestone (12 RNG steps).
+close
+select 4
+wait 5
+drop
+wait 2
+drop
+wait 2
+drop
+wait 20
+run enchcrack rng
+expect ^Player RNG: cracked
+capture predicted ^Next enchantment seed: (-?\d+)$
+
+# The next enchant must produce the predicted seed.
+select 0
+use-block 0 -60 3
+wait-screen EnchantmentScreen
+clear-chat
+click 32 0 QUICK_MOVE
+wait 20
+enchant 2
+expect ^\[EnchCrack\] Seed \(predicted from your RNG\): ${predicted}$
+wait 10
+run data get entity Dev XpSeed
+capture real ^Dev has the following entity data: (-?\d+)$
+assert-equal ${predicted} ${real}
+expect-not not what the player RNG predicted

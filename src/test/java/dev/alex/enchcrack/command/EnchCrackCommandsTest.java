@@ -31,7 +31,7 @@ class EnchCrackCommandsTest {
     void subcommandsParseCompletely() {
         CommandDispatcher<CommandSourceStack> dispatcher = dispatcher();
         for (String input : new String[] {"enchcrack", "enchcrack help", "enchcrack status", "enchcrack seed",
-                "enchcrack seed reset", "enchcrack seed cancel", "enchcrack seed fullsearch true", "enchcrack seed fullsearch false"}) {
+                "enchcrack seed reset", "enchcrack seed cancel", "enchcrack seed fullsearch true", "enchcrack seed fullsearch false", "enchcrack rng"}) {
             ParseResults<CommandSourceStack> parse = dispatcher.parse(input, null);
             assertFalse(parse.getReader().canRead(), "unparsed input left in: " + input);
             assertTrue(parse.getExceptions().isEmpty(), "parse errors for: " + input);

@@ -65,6 +65,8 @@ import org.slf4j.Logger;
  * click &lt;slot&gt; &lt;button&gt; &lt;type&gt;  click a slot of the open menu (type: PICKUP, QUICK_MOVE, ...)
  * enchant &lt;slot&gt;               click enchanting-table button 0, 1 or 2
  * close                        close the open screen
+ * drop                         press the drop key once (drops one item from the selected slot)
+ * select &lt;n&gt;                   select hotbar slot n (0-8)
  * log &lt;text&gt;                   write to the log
  * </pre>
  * Every argument may use ${name} for a captured value.
@@ -295,6 +297,17 @@ public final class HarnessMod {
             }
             case "enchant" -> {
                 mc.gameMode.handleInventoryButtonClick(mc.player.containerMenu.containerId, Integer.parseInt(arg));
+                next();
+            }
+            case "drop" -> {
+                // What the drop key does (Minecraft#handleKeybinds).
+                if (mc.player.drop(false)) {
+                    mc.player.swing(InteractionHand.MAIN_HAND);
+                }
+                next();
+            }
+            case "select" -> {
+                mc.player.getInventory().selected = Integer.parseInt(arg);
                 next();
             }
             case "close" -> {

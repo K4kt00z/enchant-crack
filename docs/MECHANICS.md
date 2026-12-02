@@ -365,6 +365,33 @@ library; its license needs checking before any use.
   (if a server sends fake bits) takes about 13 s on 3 threads with three readings at different
   bookshelf counts.
 
+## Cracking and following the player RNG (Phase 4)
+
+* **Two seeds give the state.** `Player#onEnchantmentPerformed` sets the seed with
+  `random.nextInt()`, the top 32 bits of the state right after that step. With seeds `s1` and
+  `s2` and `k` known steps between the two enchants, try all 2^16 low halves of `s1`'s state,
+  jump `k + 1` steps, and compare the top 32 bits with `s2` (`RngCrack`). A wrong guess
+  survives with probability 2^-32, so there is practically always exactly one state. Only
+  seeds drawn by enchants seen this session count: the seed a player logs in with came from an
+  earlier entity's RNG.
+* **Following it.** Known consumers advance the prediction: 1 step per enchant, 4 per item
+  throw. Throws are counted at the client's request points: `LocalPlayer#drop(boolean)` (drop
+  key), `MultiPlayerGameMode#handleInventoryMouseClick` (THROW clicks and clicks outside the
+  window, mirroring `AbstractContainerMenu#doClick`) and `handleCreativeModeItemDrop`.
+  Consumers the client can't see (§5 class b) are caught by the next enchant: its seed is
+  predicted and checked against what the server sends. On a vanilla server that check covers
+  16 bits, so a wrong prediction slips through with probability 2^-16.
+* **Resets.** Death (respawn creates a new `ServerPlayer`) and leaving the End (the credits
+  screen, then a respawn) reset the tracker. Portal travel keeps the same entity in 1.21.1.
+* **In game:** in singleplayer, the cracked state equalled the integrated server's real state
+  (read through the `LegacyRandomSource` accessor) after two enchants and after five drop-key
+  throws, and the predicted seed was the real one. On a vanilla server, through a 300 ms round
+  trip, two cracked seeds cracked the RNG and the predicted seed after three throws matched
+  `/data get entity Dev XpSeed`.
+* **Not done: cracking from item throws.** The optional faster method (LattiCG on throw
+  velocities, §6) is not implemented. The two-seed method only needs enchants the player is
+  doing anyway, and on NeoForge servers the seeds arrive directly.
+
 ## Differences from the prompt's assumptions
 
 1. **The client already knows 16 of the 32 seed bits** on vanilla servers, and **all 32** on NeoForge

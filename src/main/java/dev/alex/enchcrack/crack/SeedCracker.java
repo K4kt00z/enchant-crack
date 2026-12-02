@@ -40,7 +40,18 @@ public final class SeedCracker {
 
     public enum Source {
         SEARCH,
-        SERVER
+        SERVER,
+        /** Predicted from the cracked player RNG and consistent with the server's seed bits. */
+        PREDICTED
+    }
+
+    /** Lets the player-RNG tracker follow the seeds. Called on the client thread. */
+    public interface Listener {
+        /** The current seed is now known. */
+        void seedCracked(int seed);
+
+        /** A predicted seed turned out wrong. */
+        void predictionFailed(int predicted);
     }
 
     public interface Sink {
@@ -65,6 +76,17 @@ public final class SeedCracker {
     private final Executor background;
     private final Executor main;
     private final Sink sink;
+    private Listener listener = new Listener() {
+        @Override
+        public void seedCracked(int seed) {
+        }
+
+        @Override
+        public void predictionFailed(int predicted) {
+        }
+    };
+    @Nullable
+    private Integer expected;
     private final int threads;
 
     @Nullable
@@ -112,12 +134,34 @@ public final class SeedCracker {
             seedChanged();
         }
         known = bits;
+        Integer prediction = expected;
+        expected = null;
+        if (changed && prediction != null) {
+            if (bits.admits(prediction)) {
+                seed = prediction;
+                source = Source.PREDICTED;
+                state = State.CRACKED;
+                message(Component.literal("Seed (predicted from your RNG): " + seed));
+                listener.seedCracked(seed);
+                return;
+            }
+            listener.predictionFailed(prediction);
+        }
         adoptServerSeed();
     }
 
     /** The player clicked an enchant button: the seed is about to change. */
     public void onEnchanted() {
         enchantPending = true;
+    }
+
+    /** The seed the next enchant should produce, from the cracked player RNG. */
+    public void expectSeed(int predicted) {
+        expected = predicted;
+    }
+
+    public void setListener(Listener listener) {
+        this.listener = listener;
     }
 
     public void addObservation(Observation obs, Context context) {
@@ -147,6 +191,9 @@ public final class SeedCracker {
                 message(Component.literal("The table doesn't match the seed the server sent (" + seed
                         + "). This server may change how enchanting works.").withStyle(ChatFormatting.RED));
                 return;
+            }
+            if (source == Source.PREDICTED) {
+                listener.predictionFailed(seed);
             }
             message(Component.literal("The table no longer matches seed " + seed + ". Cracking again."));
             clearObservations();
@@ -235,7 +282,8 @@ public final class SeedCracker {
     public List<Component> describe() {
         List<Component> lines = new ArrayList<>();
         String status = switch (state) {
-            case CRACKED -> "cracked, " + seed + (source == Source.SERVER ? " (sent by the server)" : "")
+            case CRACKED -> "cracked, " + seed + (source == Source.SERVER ? " (sent by the server)"
+                    : source == Source.PREDICTED ? " (predicted from your RNG)" : "")
                     + ", matches " + observations.size() + (observations.size() == 1 ? " table reading" : " table readings");
             case SEARCHING -> job == null ? "searching" : String.format("searching (%d%%)", Math.round(job.progress.fraction() * 100));
             case NARROWING -> candidates == null
@@ -261,6 +309,7 @@ public final class SeedCracker {
             source = Source.SERVER;
             state = State.CRACKED;
             message(Component.literal("Seed (sent by the server): " + seed));
+            listener.seedCracked(seed);
         }
     }
 
@@ -274,7 +323,7 @@ public final class SeedCracker {
         clearObservations();
         failures = 0;
         boolean fullFromServer = known != null && known.count() == 32 && !fullSearch;
-        if (!fullFromServer) {
+        if (!fullFromServer && expected == null) {
             message(Component.literal("Your enchantment seed changed. Put an item in the table to crack the new one."));
         }
     }
@@ -355,6 +404,7 @@ public final class SeedCracker {
                     source = Source.SEARCH;
                     state = State.CRACKED;
                     message(Component.literal("Seed cracked: " + seed).withStyle(ChatFormatting.GREEN));
+                    listener.seedCracked(seed);
                 } else {
                     // Not a reason to forget failures: with fake seed bits, wrong seeds can fit early observations.
                     state = State.NARROWING;

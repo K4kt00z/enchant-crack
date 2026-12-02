@@ -6,7 +6,15 @@ import com.mojang.brigadier.context.CommandContext;
 import dev.alex.enchcrack.EnchCrack;
 import dev.alex.enchcrack.client.EnchCrackClient;
 import dev.alex.enchcrack.config.EnchCrackConfig;
+import dev.alex.enchcrack.crack.PlayerRngTracker;
 import dev.alex.enchcrack.crack.SeedCracker;
+import dev.alex.enchcrack.mixin.LegacyRandomSourceAccessor;
+import dev.alex.enchcrack.rng.Lcg;
+import java.util.OptionalLong;
+import java.util.UUID;
+import net.minecraft.client.Minecraft;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
 import java.util.Optional;
 import java.util.function.Function;
 import net.minecraft.ChatFormatting;
@@ -52,7 +60,58 @@ public final class EnchCrackCommands {
                                                 ? "Full search on: ignoring the seed bits the server sends. Collecting again."
                                                 : "Full search off: using the seed bits the server sends. Collecting again.";
                                     });
-                                })))));
+                                }))))
+                .then(Commands.literal("rng").executes(EnchCrackCommands::rng))
+                // Test oracle: reads the real state from the integrated server. Singleplayer only.
+                .then(Commands.literal("debug")
+                        .requires(source -> Minecraft.getInstance().hasSingleplayerServer())
+                        .then(Commands.literal("rng").executes(EnchCrackCommands::debugRng))));
+    }
+
+    private static int rng(CommandContext<CommandSourceStack> ctx) {
+        Optional<PlayerRngTracker> rng = EnchCrackClient.rng();
+        if (rng.isEmpty()) {
+            send(ctx, Component.literal("Not connected to a world.").withStyle(ChatFormatting.RED));
+            return 0;
+        }
+        send(ctx, line("Player RNG", rng.get().describe()));
+        rng.get().nextSeed().ifPresent(seed -> send(ctx, line("Next enchantment seed", String.valueOf((int) seed))));
+        return 1;
+    }
+
+    private static int debugRng(CommandContext<CommandSourceStack> ctx) {
+        Minecraft mc = Minecraft.getInstance();
+        MinecraftServer server = mc.getSingleplayerServer();
+        if (server == null || mc.player == null) {
+            send(ctx, Component.literal("Only available in singleplayer.").withStyle(ChatFormatting.RED));
+            return 0;
+        }
+        UUID id = mc.player.getUUID();
+        long[] real = server.submit(() -> {
+            ServerPlayer player = server.getPlayerList().getPlayer(id);
+            if (player == null) {
+                return null;
+            }
+            long state = ((LegacyRandomSourceAccessor) (Object) player.getRandom()).enchcrack$getSeed().get();
+            return new long[] {state, player.getEnchantmentSeed()};
+        }).join();
+        if (real == null) {
+            send(ctx, Component.literal("Server player not found.").withStyle(ChatFormatting.RED));
+            return 0;
+        }
+        send(ctx, line("Server RNG state", String.format("0x%012x", real[0])));
+        send(ctx, line("Server enchantment seed", String.valueOf((int) real[1])));
+        OptionalLong predicted = EnchCrackClient.rng().flatMap(r -> r.rngState().isPresent()
+                ? Optional.of(r.rngState()) : Optional.empty()).orElse(OptionalLong.empty());
+        if (predicted.isEmpty()) {
+            send(ctx, line("Predicted RNG state", "none (not cracked)"));
+        } else {
+            boolean match = predicted.getAsLong() == real[0];
+            send(ctx, line("Predicted RNG state", String.format("0x%012x, %s", predicted.getAsLong(),
+                    match ? "matches the server" : "DIFFERS from the server")));
+            send(ctx, line("Server's next enchantment seed", String.valueOf(Lcg.nextIntOutput(Lcg.next(real[0])))));
+        }
+        return 1;
     }
 
     private static int help(CommandContext<CommandSourceStack> ctx) {
@@ -61,6 +120,8 @@ public final class EnchCrackCommands {
                 .append(Component.literal(" - show mod and cracking state").withStyle(ChatFormatting.GRAY)));
         send(ctx, Component.literal("/" + ROOT + " seed [reset|cancel|fullsearch <true|false>]").withStyle(ChatFormatting.YELLOW)
                 .append(Component.literal(" - enchantment seed cracking").withStyle(ChatFormatting.GRAY)));
+        send(ctx, Component.literal("/" + ROOT + " rng").withStyle(ChatFormatting.YELLOW)
+                .append(Component.literal(" - player RNG cracking state").withStyle(ChatFormatting.GRAY)));
         send(ctx, Component.literal("/" + ROOT + " help").withStyle(ChatFormatting.YELLOW)
                 .append(Component.literal(" - this list").withStyle(ChatFormatting.GRAY)));
         return 1;
@@ -78,6 +139,7 @@ public final class EnchCrackCommands {
                 ? "planner may vary them"
                 : "fixed at " + EnchCrackConfig.BOOKSHELF_COUNT.get()));
         EnchCrackClient.cracker().ifPresent(c -> c.describe().forEach(line -> send(ctx, line)));
+        EnchCrackClient.rng().ifPresent(r -> send(ctx, line("Player RNG", r.describe())));
         return 1;
     }
 

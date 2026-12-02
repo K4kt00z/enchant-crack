@@ -151,6 +151,7 @@ final class TableWatcher {
         if (enchantClickTick >= 0 && (item.is(Items.ENCHANTED_BOOK) || EnchantmentHelper.hasAnyEnchantments(item))) {
             enchantClickTick = -1;
             cracker.onEnchanted();
+            EnchCrackClient.onEnchantConfirmed(cracker);
         }
         int slotValue = menu.getEnchantmentSeed();
         cracker.onSeedBits(connection.hasChannel(FULL_DATA_CHANNEL) ? KnownBits.full(slotValue) : KnownBits.low16(slotValue));

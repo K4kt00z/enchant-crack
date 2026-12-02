@@ -8,8 +8,8 @@ to use for a dummy enchant, which slot gives the result you asked for).
 Servers don't need the mod. It registers no network channels, so it can join vanilla servers.
 
 > **Status:** early development. Done so far: the project skeleton, the simulation core (an
-> exact model of the enchanting table, checked against the real game), and cracking the
-> enchantment seed. Cracking the player RNG and planning are not implemented yet. See
+> exact model of the enchanting table, checked against the real game), cracking the
+> enchantment seed, and cracking and following the player RNG. Planning is not implemented yet. See
 > [`docs/MECHANICS.md`](docs/MECHANICS.md) for the game mechanics this is built on.
 
 ## Requirements
@@ -73,6 +73,8 @@ and Mesa's software OpenGL renderer. Script syntax is documented in
 | `harness/phase1-smoke.txt` | singleplayer | commands are registered and run client-side |
 | `harness/phase3-singleplayer.txt` | singleplayer (a NeoForge server) | the full seed sent by the server is reported and matches the real one |
 | `harness/phase3-vanilla.txt` | a vanilla server | the seed is cracked from the table and matches the real one, at two bookshelf counts and with rapid item swaps |
+| `harness/phase4-singleplayer.txt` | singleplayer | the cracked RNG state equals the server's after two enchants and after item throws; the predicted seed is right |
+| `harness/phase4-vanilla.txt` | a vanilla server | two cracked seeds crack the RNG; after throws, the predicted seed equals the server's |
 
 Scripts for a vanilla server need one running. `scripts/vanilla-server.sh` downloads the
 official 1.21.1 server, checks its SHA-1 and starts it with a fresh flat world, offline mode and
@@ -115,6 +117,20 @@ put the Diamond Sword back in". When it has the seed it says `Seed cracked: <see
 
 Enchanting changes the seed; the mod notices and starts again.
 
+## Cracking the player RNG
+
+Each enchant draws the next seed from your player's random number generator on the server.
+Once the seeds of two enchants in a row are known, the mod recovers that generator's full state
+(`Player RNG cracked.`). From then on it predicts every enchantment seed in advance
+(`Seed (predicted from your RNG): <seed>`), so later seeds need no cracking at all.
+
+It follows the generator through everything it knows about: enchants and item throws (the drop
+key, throwing from inventory screens, creative-inventory drops). Other things also use it
+(taking damage, potion effects, sprinting, swimming, eating; see `docs/MECHANICS.md` §5). The
+next enchant checks the prediction: if the seed differs, the mod says so and needs two more
+enchants. Dying or leaving the End gives you a new player entity and a new generator.
+Blocking your own RNG-using actions while cracked is planned for a later phase.
+
 ## Commands
 
 All commands are client commands under one root. They run locally and are never sent to the
@@ -128,6 +144,8 @@ server.
 | `/enchcrack seed reset` | Forget the table readings and start over |
 | `/enchcrack seed cancel` | Stop a running seed search |
 | `/enchcrack seed fullsearch <true\|false>` | Ignore the seed bits the server sends and search all seeds |
+| `/enchcrack rng` | Show the player RNG state and the next enchantment seed |
+| `/enchcrack debug rng` | Singleplayer only: compare the prediction with the real state on the integrated server |
 
 ## Configuration
 
