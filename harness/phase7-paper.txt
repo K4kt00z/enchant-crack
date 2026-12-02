@@ -1,0 +1,18 @@
+# Phase 7 on Paper 1.21.1 (default settings): the brand warning appears, the throw crack finds no
+# state (Paper shares one random generator between entities), and planning stays unavailable.
+# Run: scripts/vanilla-server.sh --accept-eula --paper, then
+#      scripts/run-harness.sh harness/phase7-paper.txt localhost:25565
+timeout 600
+wait 40
+run gamemode creative
+run tp Dev 0.5 -60 0.5 0 0
+run give Dev cobblestone 64
+wait 40
+run enchcrack rng
+expect ^Server: not verified yet .*\[Paper\]$
+select 0
+clear-chat
+run enchcrack rng throw 8
+expect No RNG state fits those throws .*shared random generator
+run enchcrack want diamond_sword with sharpness 1
+expect Crack the player RNG first

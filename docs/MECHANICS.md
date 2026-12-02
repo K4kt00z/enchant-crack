@@ -441,6 +441,25 @@ throws in a screen left the item stack and the RNG state exactly as before (0 st
 still equal to the server's state). `/damage` made the RNG uncertain and planning was refused
 until a throw re-crack.
 
+## Server compatibility (Phase 7)
+
+* **Brand:** `ClientCommonPacketListenerImpl#serverBrand()`, read once it is set after login.
+  Paper, its forks and Spigot/Bukkit get a warning, as do proxies (BungeeCord, Waterfall,
+  Velocity), which hide the backend's brand. The brand never decides anything.
+* **Empirical check:** the first predicted enchantment seed after a crack is the test. If it is
+  confirmed (the server's seed bits match: 16 bits on vanilla, 32 on NeoForge), the server is
+  verified. If it is wrong while the tracker was still CRACKED (nothing detected in between),
+  the server is marked incompatible and planning is refused until reconnecting. After
+  verification, a miss only means something went uncounted, and the RNG is re-cracked.
+* **Paper 1.21.1 (build 133, default config):** the throw crack finds no consistent state.
+  Paper 1.21.1 has no config option for it, which fits a shared random generator for all
+  entities being always on (I didn't confirm this in Paper's source). On this server the seed
+  can still be cracked from the table (the seed slot is sent like vanilla), but the RNG can't be
+  followed, so planning is unavailable.
+* **In game:** vanilla server: verified by the first predicted enchant; a `/give` between the
+  crack and that enchant (its pickup sound uses the player RNG, invisible to the client) marked
+  it incompatible, as designed. Singleplayer: `/enchcrack debug consume 3` forced the same.
+
 ## Differences from the prompt's assumptions
 
 1. **The client already knows 16 of the 32 seed bits** on vanilla servers, and **all 32** on NeoForge

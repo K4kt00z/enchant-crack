@@ -3,6 +3,7 @@ package dev.alex.enchcrack.client;
 import dev.alex.enchcrack.config.EnchCrackConfig;
 import dev.alex.enchcrack.crack.PlayerRngTracker;
 import dev.alex.enchcrack.crack.SeedCracker;
+import dev.alex.enchcrack.crack.ServerCompat;
 import dev.alex.enchcrack.plan.Plan;
 import dev.alex.enchcrack.plan.Planner;
 import dev.alex.enchcrack.plan.Request;
@@ -36,6 +37,7 @@ public final class EnchCrackClient {
     private static SeedCracker cracker;
     @Nullable
     private static PlayerRngTracker rng;
+    private static ServerCompat compat = new ServerCompat();
     private static final ThrowWatcher THROWS = new ThrowWatcher(BACKGROUND, r -> Minecraft.getInstance().execute(r), EnchCrackClient::chat);
     private static final AutoThrower THROWER = new AutoThrower(EnchCrackClient::chat);
     @Nullable
@@ -79,15 +81,32 @@ public final class EnchCrackClient {
                 Math.max(1, Runtime.getRuntime().availableProcessors() - 1));
         PlayerRngTracker tracker = new PlayerRngTracker(EnchCrackClient::chat);
         rng = tracker;
+        ServerCompat serverCompat = new ServerCompat();
+        compat = serverCompat;
         cracker.setListener(new SeedCracker.Listener() {
             @Override
-            public void seedCracked(int seed) {
+            public void seedCracked(int seed, SeedCracker.Source source) {
                 tracker.onSeedKnown(seed);
+                if (source == SeedCracker.Source.PREDICTED && serverCompat.onPredictionConfirmed()) {
+                    chat("The enchantment seed came out as predicted: prediction works on this server.");
+                }
             }
 
             @Override
             public void predictionFailed(int predicted) {
+                // Nothing detected since the crack: the miss is the server's doing, not ours.
+                boolean clean = tracker.state() == PlayerRngTracker.State.CRACKED;
                 tracker.onPredictionFailed();
+                if (serverCompat.onPredictionFailed(clean)) {
+                    Minecraft mc = Minecraft.getInstance();
+                    if (mc.player != null) {
+                        mc.player.displayClientMessage(Component.literal("[EnchCrack] ").withStyle(ChatFormatting.GOLD)
+                                .append(Component.literal("The first predicted enchantment seed was wrong although nothing else used"
+                                        + " your RNG. This server doesn't behave like vanilla (for example a shared random"
+                                        + " generator for all entities), so planning is off until you reconnect.")
+                                        .withStyle(ChatFormatting.RED)), false);
+                    }
+                }
             }
         });
         WATCHER.reset();
@@ -159,6 +178,10 @@ public final class EnchCrackClient {
         return true;
     }
 
+    public static ServerCompat compat() {
+        return compat;
+    }
+
     public static Optional<Plan> lastPlan() {
         return Optional.ofNullable(lastPlan);
     }
@@ -172,6 +195,10 @@ public final class EnchCrackClient {
         Minecraft mc = Minecraft.getInstance();
         if (rng == null || cracker == null || mc.getConnection() == null) {
             chat("Not connected to a world.");
+            return;
+        }
+        if (compat.state() == ServerCompat.State.INCOMPATIBLE) {
+            chat("Planning is off: prediction failed on this server. Reconnect to try again.");
             return;
         }
         if (rng.state() != PlayerRngTracker.State.CRACKED) {
@@ -243,6 +270,10 @@ public final class EnchCrackClient {
         }
         cracker.tick();
         WATCHER.tick(cracker);
+        Minecraft mc = Minecraft.getInstance();
+        if (compat.brand() == null && mc.getConnection() != null && mc.getConnection().serverBrand() != null) {
+            compat.onBrand(mc.getConnection().serverBrand()).ifPresent(EnchCrackClient::chat);
+        }
         THROWER.tick();
         RngGuard.tick();
     }

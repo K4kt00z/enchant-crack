@@ -102,7 +102,10 @@ public final class EnchCrackCommands {
                 // Test oracle: reads the real state from the integrated server. Singleplayer only.
                 .then(Commands.literal("debug")
                         .requires(source -> Minecraft.getInstance().hasSingleplayerServer())
-                        .then(Commands.literal("rng").executes(EnchCrackCommands::debugRng))));
+                        .then(Commands.literal("rng").executes(EnchCrackCommands::debugRng))
+                        .then(Commands.literal("consume")
+                                .then(Commands.argument("steps", IntegerArgumentType.integer(1, 1000))
+                                        .executes(EnchCrackCommands::debugConsume)))));
     }
 
     private static int throwCrack(CommandContext<CommandSourceStack> ctx, int count) {
@@ -193,7 +196,33 @@ public final class EnchCrackCommands {
             return 0;
         }
         send(ctx, line("Player RNG", rng.get().describe()));
+        var compat = EnchCrackClient.compat();
+        send(ctx, line("Server", switch (compat.state()) {
+            case UNVERIFIED -> "not verified yet (the first predicted enchant checks it)";
+            case VERIFIED -> "verified: a predicted seed came out right";
+            case INCOMPATIBLE -> "incompatible: prediction failed, planning is off until you reconnect";
+        } + (compat.brand() == null ? "" : " [" + compat.brand() + "]")));
         rng.get().nextSeed().ifPresent(seed -> send(ctx, line("Next enchantment seed", String.valueOf((int) seed))));
+        return 1;
+    }
+
+    /** Singleplayer test hook: uses the real player RNG without the mod knowing, to force a misprediction. */
+    private static int debugConsume(CommandContext<CommandSourceStack> ctx) {
+        Minecraft mc = Minecraft.getInstance();
+        MinecraftServer server = mc.getSingleplayerServer();
+        if (server == null || mc.player == null) {
+            send(ctx, Component.literal("Only available in singleplayer.").withStyle(ChatFormatting.RED));
+            return 0;
+        }
+        int steps = IntegerArgumentType.getInteger(ctx, "steps");
+        UUID id = mc.player.getUUID();
+        server.submit(() -> {
+            ServerPlayer player = server.getPlayerList().getPlayer(id);
+            for (int i = 0; player != null && i < steps; i++) {
+                player.getRandom().nextInt();
+            }
+        }).join();
+        send(ctx, Component.literal("Used the server-side player RNG " + steps + " times."));
         return 1;
     }
 

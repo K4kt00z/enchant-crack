@@ -7,10 +7,9 @@ to use for a dummy enchant, which slot gives the result you asked for).
 
 Servers don't need the mod. It registers no network channels, so it can join vanilla servers.
 
-> **Status:** early development. Done so far: the project skeleton, the simulation core (an
-> exact model of the enchanting table, checked against the real game), cracking the
-> enchantment seed, cracking and following the player RNG, planning, and the RNG guard.
-> Server-compatibility checks are not implemented yet. See
+> **Status:** all planned features are in: an exact model of the enchanting table (checked
+> against the real game), cracking the enchantment seed, cracking and following the player RNG
+> (from enchants or item throws), planning, the RNG guard, and server-compatibility checks. See
 > [`docs/MECHANICS.md`](docs/MECHANICS.md) for the game mechanics this is built on.
 
 ## Requirements
@@ -79,6 +78,10 @@ and Mesa's software OpenGL renderer. Script syntax is documented in
 | `harness/phase5-singleplayer.txt` | singleplayer | the RNG is cracked from 8 throws; three chained plans (sword, book, pickaxe without Silk Touch) give what was asked |
 | `harness/phase5-vanilla.txt` | a vanilla server | throw crack and a plan; the resulting seed equals the server's |
 | `harness/phase6-singleplayer.txt` | singleplayer | the guard blocks drops, sprinting and screen throws with no desync; damage makes the RNG uncertain; re-crack; bypass |
+| `harness/phase7-singleplayer.txt` | singleplayer | a forced misprediction marks the server incompatible and turns planning off |
+| `harness/phase7-server.txt` | a vanilla server | joins, throw crack, the guard blocks drops and sprinting, the first prediction verifies the server |
+| `harness/phase7-server-mismatch.txt` | a vanilla server | an uncounted RNG use before the first prediction marks the server incompatible |
+| `harness/phase7-paper.txt` | Paper (`vanilla-server.sh --accept-eula --paper`) | brand warning; the throw crack fails; no planning |
 
 Scripts for a vanilla server need one running. `scripts/vanilla-server.sh` downloads the
 official 1.21.1 server, checks its SHA-1 and starts it with a fresh flat world, offline mode and
@@ -185,6 +188,20 @@ throws the items for you from the selected hotbar slot (`--simulate` only prints
 The bookshelf count is fixed (15 by default) unless `planner.varyBookshelves` is on. After the
 enchant, the next seed is predicted too, so you can ask again right away.
 
+## Server compatibility
+
+* **Vanilla servers** (and NeoForge, Fabric, Forge servers without RNG-changing mods) work.
+* **Paper and its forks** share one random generator between all entities, so your RNG moves
+  whenever any mob does something and can't be predicted. On Paper 1.21.1 with default
+  settings the throw crack finds no state, as expected. The mod warns when the server brand is
+  Paper-based (or a proxy, which hides the real server), but the brand is only a hint: Purpur,
+  for example, can turn the shared generator off.
+* **The first prediction decides.** After a crack, the next enchant's seed is predicted and
+  compared with what the server sends. If it's right, the server is verified. If it's wrong
+  although nothing detectable used your RNG, the server is marked incompatible and
+  `/enchcrack want` is off until you reconnect. (Anything that silently uses your RNG before
+  that first check, such as an admin `/give` playing a pickup sound, has the same effect.)
+
 ## Commands
 
 All commands are client commands under one root. They run locally and are never sent to the
@@ -203,6 +220,7 @@ server.
 | `/enchcrack guard [bypass]` | Show the RNG guard status, or toggle letting blocked actions through |
 | `/enchcrack want <item> (with\|without\|exactly) <enchantment> [level] ... [--simulate]` | Plan an enchant and throw the items for it |
 | `/enchcrack debug rng` | Singleplayer only: compare the prediction with the real state on the integrated server |
+| `/enchcrack debug consume <steps>` | Singleplayer only: use the real player RNG behind the mod's back (to test mispredictions) |
 
 ## Configuration
 

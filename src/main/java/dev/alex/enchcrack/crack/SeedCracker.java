@@ -48,7 +48,7 @@ public final class SeedCracker {
     /** Lets the player-RNG tracker follow the seeds. Called on the client thread. */
     public interface Listener {
         /** The current seed is now known. */
-        void seedCracked(int seed);
+        void seedCracked(int seed, Source source);
 
         /** A predicted seed turned out wrong. */
         void predictionFailed(int predicted);
@@ -78,7 +78,7 @@ public final class SeedCracker {
     private final Sink sink;
     private Listener listener = new Listener() {
         @Override
-        public void seedCracked(int seed) {
+        public void seedCracked(int seed, Source source) {
         }
 
         @Override
@@ -142,7 +142,7 @@ public final class SeedCracker {
                 source = Source.PREDICTED;
                 state = State.CRACKED;
                 message(Component.literal("Seed (predicted from your RNG): " + seed));
-                listener.seedCracked(seed);
+                listener.seedCracked(seed, source);
                 return;
             }
             listener.predictionFailed(prediction);
@@ -309,7 +309,7 @@ public final class SeedCracker {
             source = Source.SERVER;
             state = State.CRACKED;
             message(Component.literal("Seed (sent by the server): " + seed));
-            listener.seedCracked(seed);
+            listener.seedCracked(seed, source);
         }
     }
 
@@ -404,7 +404,7 @@ public final class SeedCracker {
                     source = Source.SEARCH;
                     state = State.CRACKED;
                     message(Component.literal("Seed cracked: " + seed).withStyle(ChatFormatting.GREEN));
-                    listener.seedCracked(seed);
+                    listener.seedCracked(seed, source);
                 } else {
                     // Not a reason to forget failures: with fake seed bits, wrong seeds can fit early observations.
                     state = State.NARROWING;

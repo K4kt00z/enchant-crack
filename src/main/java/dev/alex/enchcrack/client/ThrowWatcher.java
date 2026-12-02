@@ -127,8 +127,13 @@ final class ThrowWatcher {
             }
             main.execute(() -> {
                 if (states.length != 1) {
+                    String hint = EnchCrackClient.compat().brandWarning()
+                            ? " This server's brand suggests a shared random generator for all entities; if this keeps"
+                            + " happening, prediction can't work here."
+                            : "";
                     chat.accept(states.length == 0
-                            ? "No RNG state fits those throws (something else used the RNG, or you turned while throwing). Try again."
+                            ? "No RNG state fits those throws (something else used the RNG, or you turned while throwing)."
+                            + hint + " Try again."
                             : states.length + " RNG states fit those throws; throw a few more with /enchcrack rng throw.");
                     return;
                 }
