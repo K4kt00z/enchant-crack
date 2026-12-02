@@ -23,6 +23,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.level.block.EnchantingTableBlock;
 import net.minecraft.world.phys.BlockHitResult;
@@ -67,6 +68,9 @@ import org.slf4j.Logger;
  * close                        close the open screen
  * drop                         press the drop key once (drops one item from the selected slot)
  * select &lt;n&gt;                   select hotbar slot n (0-8)
+ * if &lt;a&gt; &lt;b&gt; &lt;step&gt;          run the step only if a equals b
+ * plan-ready                   wait for a new Enchant Cracker plan and its throws; sets ${dummy}, ${slot}, ${plannedSeed}
+ * expect-table &lt;regex&gt;         the table item's enchantments ("sharpness 4, unbreaking 2") must match
  * log &lt;text&gt;                   write to the log
  * </pre>
  * Every argument may use ${name} for a captured value.
@@ -88,6 +92,8 @@ public final class HarnessMod {
     private int checks;
     private int expectTimeout = EXPECT_TIMEOUT_TICKS;
     private final Map<String, String> vars = new HashMap<>();
+    @org.jetbrains.annotations.Nullable
+    private dev.alex.enchcrack.plan.Plan seenPlan;
 
     public HarnessMod() {
         String script = System.getProperty("enchcrack.harness.script");
@@ -309,6 +315,45 @@ public final class HarnessMod {
             case "select" -> {
                 mc.player.getInventory().selected = Integer.parseInt(arg);
                 next();
+            }
+            case "if" -> {
+                // if <a> <b> <step...>: run the step only when a equals b.
+                String[] p = arg.split(" ", 3);
+                if (p.length == 3 && p[0].equals(p[1])) {
+                    steps.set(stepIndex, p[2]); // run it next tick in place of this one
+                } else {
+                    next();
+                }
+            }
+            case "plan-ready" -> {
+                java.util.Optional<dev.alex.enchcrack.plan.Plan> plan = dev.alex.enchcrack.client.EnchCrackClient.lastPlan();
+                if (plan.isPresent() && plan.get() != seenPlan && !dev.alex.enchcrack.client.EnchCrackClient.throwing()) {
+                    seenPlan = plan.get();
+                    vars.put("dummy", String.valueOf(seenPlan.dummy()));
+                    vars.put("slot", String.valueOf(seenPlan.slot()));
+                    vars.put("plannedSeed", String.valueOf(seenPlan.seed()));
+                    pass("plan-ready: " + seenPlan.throwCount() + " throws, dummy=" + seenPlan.dummy() + ", slot " + seenPlan.slot()
+                            + ", " + seenPlan.result());
+                    next();
+                } else if (++timer > expectTimeout) {
+                    fail("plan-ready: no new plan (or still throwing) -- chat: " + HarnessChat.lines());
+                    next();
+                }
+            }
+            case "expect-table" -> {
+                ItemStack item = mc.player.containerMenu.getSlot(0).getItem();
+                List<String> parts = new ArrayList<>();
+                net.minecraft.world.item.enchantment.EnchantmentHelper.getEnchantmentsForCrafting(item).entrySet().forEach(e ->
+                        parts.add(e.getKey().unwrapKey().map(k -> k.location().getPath()).orElse("?") + " " + e.getIntValue()));
+                parts.sort(null);
+                String text = String.join(", ", parts);
+                if (Pattern.compile(arg).matcher(text).find()) {
+                    pass("expect-table " + arg + " -- " + text);
+                    next();
+                } else if (++timer > expectTimeout) {
+                    fail("expect-table " + arg + " -- table item has: " + text);
+                    next();
+                }
             }
             case "close" -> {
                 mc.player.closeContainer();

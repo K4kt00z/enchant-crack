@@ -9,7 +9,8 @@ Servers don't need the mod. It registers no network channels, so it can join van
 
 > **Status:** early development. Done so far: the project skeleton, the simulation core (an
 > exact model of the enchanting table, checked against the real game), cracking the
-> enchantment seed, and cracking and following the player RNG. Planning is not implemented yet. See
+> enchantment seed, cracking and following the player RNG, and planning. The RNG guard and
+> server-compatibility checks are not implemented yet. See
 > [`docs/MECHANICS.md`](docs/MECHANICS.md) for the game mechanics this is built on.
 
 ## Requirements
@@ -75,6 +76,8 @@ and Mesa's software OpenGL renderer. Script syntax is documented in
 | `harness/phase3-vanilla.txt` | a vanilla server | the seed is cracked from the table and matches the real one, at two bookshelf counts and with rapid item swaps |
 | `harness/phase4-singleplayer.txt` | singleplayer | the cracked RNG state equals the server's after two enchants and after item throws; the predicted seed is right |
 | `harness/phase4-vanilla.txt` | a vanilla server | two cracked seeds crack the RNG; after throws, the predicted seed equals the server's |
+| `harness/phase5-singleplayer.txt` | singleplayer | the RNG is cracked from 8 throws; three chained plans (sword, book, pickaxe without Silk Touch) give what was asked |
+| `harness/phase5-vanilla.txt` | a vanilla server | throw crack and a plan; the resulting seed equals the server's |
 
 Scripts for a vanilla server need one running. `scripts/vanilla-server.sh` downloads the
 official 1.21.1 server, checks its SHA-1 and starts it with a fresh flat world, offline mode and
@@ -119,9 +122,15 @@ Enchanting changes the seed; the mod notices and starts again.
 
 ## Cracking the player RNG
 
-Each enchant draws the next seed from your player's random number generator on the server.
-Once the seeds of two enchants in a row are known, the mod recovers that generator's full state
-(`Player RNG cracked.`). From then on it predicts every enchantment seed in advance
+Your enchantment seeds come from your player's random number generator on the server. The mod
+can recover that generator's full state in two ways (`Player RNG cracked.`):
+
+* **Throwing items** (fastest): hold a stack, stand still, and run `/enchcrack rng throw`. It
+  throws 8 items; their flight directions leak the generator's output, and
+  [LattiCG](https://github.com/mjtb49/LattiCG) solves for the state in a couple of seconds.
+* **Enchanting twice**: once the seeds of two enchants in a row are known, the state follows.
+
+From then on it predicts every enchantment seed in advance
 (`Seed (predicted from your RNG): <seed>`), so later seeds need no cracking at all.
 
 It follows the generator through everything it knows about: enchants and item throws (the drop
@@ -129,7 +138,33 @@ key, throwing from inventory screens, creative-inventory drops). Other things al
 (taking damage, potion effects, sprinting, swimming, eating; see `docs/MECHANICS.md` §5). The
 next enchant checks the prediction: if the seed differs, the mod says so and needs two more
 enchants. Dying or leaving the End gives you a new player entity and a new generator.
-Blocking your own RNG-using actions while cracked is planned for a later phase.
+Blocking your own RNG-using actions while cracked is planned for a later phase. Every item you
+throw while it's cracked is checked too: if it flies differently than predicted, the mod marks
+the RNG uncertain.
+
+## Getting the enchantments you want
+
+```
+/enchcrack want diamond_sword with sharpness 5 with unbreaking 3
+/enchcrack want book exactly mending          (only if the table can give it; it can't, and says so)
+/enchcrack want diamond_pickaxe with efficiency 4 without silk_touch --simulate
+```
+
+`with E [L]` needs E at level L or higher, `without E` forbids E, and `exactly E [L]` needs E
+(at exactly L if given) and nothing besides the enchantments you named. Tab completion suggests
+items, enchantments from the server's registry, and levels.
+
+The mod finds the plan with the fewest item throws (then the lowest level cost), prints it, and
+throws the items for you from the selected hotbar slot (`--simulate` only prints):
+
+```
+1. Throw 11 items.
+2. Enchant any other item in slot 1 (it only advances the seed).
+3. Enchant the Book in slot 2 with 15 bookshelves (19 levels).
+```
+
+The bookshelf count is fixed (15 by default) unless `planner.varyBookshelves` is on. After the
+enchant, the next seed is predicted too, so you can ask again right away.
 
 ## Commands
 
@@ -145,6 +180,8 @@ server.
 | `/enchcrack seed cancel` | Stop a running seed search |
 | `/enchcrack seed fullsearch <true\|false>` | Ignore the seed bits the server sends and search all seeds |
 | `/enchcrack rng` | Show the player RNG state and the next enchantment seed |
+| `/enchcrack rng throw [count]` | Throw items from the selected slot and crack the RNG from them (default 8) |
+| `/enchcrack want <item> (with\|without\|exactly) <enchantment> [level] ... [--simulate]` | Plan an enchant and throw the items for it |
 | `/enchcrack debug rng` | Singleplayer only: compare the prediction with the real state on the integrated server |
 
 ## Configuration
@@ -159,6 +196,7 @@ Settings are in `config/enchcrack-client.toml`. You can also edit them in game v
 | `planner.throwsPerTick` | `1` | Items thrown per game tick when a plan runs automatically (1–20). |
 | `planner.varyBookshelves` | `false` | Allow plans that ask you to change the bookshelf count. |
 | `planner.bookshelfCount` | `15` | Bookshelf count assumed when `varyBookshelves` is off. |
+| `planner.maxThrows` | `2000` | The most item throws a plan may ask for. |
 
 ## License
 
@@ -172,4 +210,6 @@ GNU Affero General Public License v3.0, see [`LICENSE`](LICENSE).
   their ideas; no clientcommands code is copied, and everything here is written from the
   vanilla source.
 * **LattiCG** by Matthew Bolan (mjtb49) and contributors, MIT, for lattice-based LCG
-  cracking. It will be bundled with its license notice once the throw-based RNG crack is added.
+  cracking. Bundled in the mod jar (jar-in-jar); its license is in
+  `META-INF/licenses/LattiCG-LICENSE.txt`. The jar is vendored in `libs/maven` because its Maven
+  host is unreliable.

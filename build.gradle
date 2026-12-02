@@ -73,9 +73,23 @@ neoForge.addModdingDependenciesTo(sourceSets.devharness)
 
 repositories {
     mavenCentral()
+    // LattiCG (MIT, see META-INF/licenses/LattiCG-LICENSE.txt), vendored because its Maven host is unreliable.
+    maven {
+        url = file('libs/maven')
+        content { includeGroup 'com.seedfinding' }
+    }
 }
 
 dependencies {
+    // Bundled into the mod jar with NeoForge's jar-in-jar, which also deduplicates it if another mod ships it.
+    jarJar(implementation('com.seedfinding:latticg')) {
+        version {
+            strictly '[1.07,2)'
+            prefer '1.07'
+        }
+    }
+    // Dev runs and unit tests load non-mod libraries from here.
+    additionalRuntimeClasspath 'com.seedfinding:latticg:1.07'
     // EphemeralTestServerProvider: a real MinecraftServer for tests that need levels and registries.
     testImplementation "net.neoforged:testframework:${neo_version}"
     testImplementation platform("org.junit:junit-bom:${junit_version}")

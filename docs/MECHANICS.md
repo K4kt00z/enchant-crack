@@ -388,9 +388,31 @@ library; its license needs checking before any use.
   throws, and the predicted seed was the real one. On a vanilla server, through a 300 ms round
   trip, two cracked seeds cracked the RNG and the predicted seed after three throws matched
   `/data get entity Dev XpSeed`.
-* **Not done: cracking from item throws.** The optional faster method (LattiCG on throw
-  velocities, §6) is not implemented. The two-seed method only needs enchants the player is
-  doing anyway, and on NeoForge servers the seeds arrive directly.
+* **Cracking from item throws (`rng/ThrowCrack`).** §6 holds in game: the spawn packet carries
+  the un-ticked spawn velocity. The server used the rotation the client last sent
+  (`LocalPlayer#yRotLast/xRotLast`); subtracting that part of the velocity leaves the kick
+  `(cos f5 · f6, sin f5 · f6)` inside a 1/8000 box, which bounds `u1` (angle) and `u2` (length).
+  `u3 - u4` only constrains a difference, which LattiCG's per-call ranges can't express, so it
+  is used afterwards: every candidate is replayed and must reproduce all three velocity
+  components exactly. 8 throws gave exactly one state in 40 of 40 simulated trials (about 2.3 s
+  each) and in every in-game run, including a vanilla server through a 300 ms round trip.
+  Thrown items are matched to throws by type, position (at the player, 0.3 below the eyes) and
+  order. Throws made while cracked are also checked against the prediction.
+
+## Planning (Phase 5)
+
+* For `n = 0..maxThrows`: the dummy enchant after `n` throws draws
+  `nextInt` from `skip(state, 4n)`; every slot (and bookshelf count, if allowed) is simulated
+  for that seed. Before that, the current seed is tried with no throws and no dummy. The first
+  `n` with a match wins, then the lowest level cost. The plan is refused if the RNG moved while
+  it was computed.
+* Requests the table can never satisfy (treasure enchantments such as Mending, enchantments the
+  item can't take, levels above the maximum) are explained instead of searched.
+* In game (singleplayer): three chained plans (diamond sword with Sharpness IV, book with
+  exactly Unbreaking III, diamond pickaxe with Efficiency IV and without Silk Touch) gave
+  exactly the planned enchantments, and the RNG still matched the server afterwards. On a
+  vanilla server through a 300 ms round trip, a plan worked and the next seed matched
+  `/data get entity Dev XpSeed`.
 
 ## Differences from the prompt's assumptions
 

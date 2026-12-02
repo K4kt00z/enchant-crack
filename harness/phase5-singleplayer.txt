@@ -1,0 +1,87 @@
+# Phase 4 (throw crack) and Phase 5 (planner) in singleplayer, checked against the integrated
+# server: crack the RNG from item throws, then three chained plans, each executed and checked
+# on the item. Run: scripts/run-harness.sh harness/phase5-singleplayer.txt
+timeout 600
+run gamemode creative
+run tp Dev 0.5 -60 0.5 0 0
+table 0 -60 3 15
+# /give uses the player RNG, so everything comes first.
+# Hotbar: 0 books x64 (menu slot 29), 1 diamond sword (30), 2 diamond pickaxe (31), 3 cobblestone x64
+run give Dev book 64
+run give Dev diamond_sword
+run give Dev diamond_pickaxe
+run give Dev cobblestone 64
+wait 40
+
+# Crack the player RNG by throwing 8 cobblestone (no enchants needed).
+select 3
+wait 5
+clear-chat
+run enchcrack rng throw 8
+expect ^\[EnchCrack\] Player RNG cracked\.$
+wait 20
+run enchcrack debug rng
+expect ^Predicted RNG state: 0x[0-9a-f]{12}, matches the server$
+
+# Plan 1: a diamond sword with Sharpness IV or better.
+clear-chat
+run enchcrack want diamond_sword with sharpness 4
+plan-ready
+select 0
+use-block 0 -60 3
+wait-screen EnchantmentScreen
+if ${dummy} true click 29 0 QUICK_MOVE
+wait 20
+if ${dummy} true enchant 0
+wait 20
+if ${dummy} true click 0 0 QUICK_MOVE
+wait 20
+click 30 0 QUICK_MOVE
+wait 20
+enchant ${slot}
+expect-table sharpness [45]
+click 0 0 QUICK_MOVE
+wait 20
+close
+select 3
+
+# Plan 2 (chained): a book with exactly Unbreaking III and nothing else.
+clear-chat
+run enchcrack want book exactly unbreaking 3
+plan-ready
+use-block 0 -60 3
+wait-screen EnchantmentScreen
+if ${dummy} true click 29 0 QUICK_MOVE
+wait 20
+if ${dummy} true enchant 0
+wait 20
+if ${dummy} true click 0 0 QUICK_MOVE
+wait 20
+click 29 0 QUICK_MOVE
+wait 20
+enchant ${slot}
+expect-table ^unbreaking 3$
+click 0 0 QUICK_MOVE
+wait 20
+close
+
+# Plan 3 (chained): a diamond pickaxe with Efficiency IV or better and no Silk Touch.
+clear-chat
+run enchcrack want diamond_pickaxe with efficiency 4 without silk_touch
+plan-ready
+use-block 0 -60 3
+wait-screen EnchantmentScreen
+if ${dummy} true click 29 0 QUICK_MOVE
+wait 20
+if ${dummy} true enchant 0
+wait 20
+if ${dummy} true click 0 0 QUICK_MOVE
+wait 20
+click 31 0 QUICK_MOVE
+wait 20
+enchant ${slot}
+expect-table efficiency [45]
+expect-not silk_touch
+wait 20
+run enchcrack debug rng
+expect ^Predicted RNG state: 0x[0-9a-f]{12}, matches the server$

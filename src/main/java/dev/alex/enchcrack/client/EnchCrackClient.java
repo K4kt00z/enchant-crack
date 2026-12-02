@@ -3,6 +3,12 @@ package dev.alex.enchcrack.client;
 import dev.alex.enchcrack.config.EnchCrackConfig;
 import dev.alex.enchcrack.crack.PlayerRngTracker;
 import dev.alex.enchcrack.crack.SeedCracker;
+import dev.alex.enchcrack.plan.Plan;
+import dev.alex.enchcrack.plan.Planner;
+import dev.alex.enchcrack.plan.Request;
+import java.util.concurrent.atomic.AtomicBoolean;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -30,6 +36,11 @@ public final class EnchCrackClient {
     private static SeedCracker cracker;
     @Nullable
     private static PlayerRngTracker rng;
+    private static final ThrowWatcher THROWS = new ThrowWatcher(BACKGROUND, r -> Minecraft.getInstance().execute(r), EnchCrackClient::chat);
+    private static final AutoThrower THROWER = new AutoThrower(EnchCrackClient::chat);
+    @Nullable
+    private static Plan lastPlan;
+    private static AtomicBoolean planning = new AtomicBoolean();
 
     private EnchCrackClient() {
     }
@@ -77,6 +88,9 @@ public final class EnchCrackClient {
             }
         });
         WATCHER.reset();
+        THROWS.reset();
+        THROWER.stop();
+        lastPlan = null;
     }
 
     private static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
@@ -86,6 +100,11 @@ public final class EnchCrackClient {
         }
         rng = null;
         WATCHER.reset();
+        THROWS.reset();
+        THROWER.stop();
+        lastPlan = null;
+        planning.set(true); // makes a running plan search stop
+        planning = new AtomicBoolean();
     }
 
     /** Respawning after death creates a new server-side player with a new RNG. */
@@ -111,9 +130,100 @@ public final class EnchCrackClient {
 
     /** Mixin entry point: the client asked the server to drop one item entity (4 RNG steps). */
     public static void onItemThrown() {
-        if (rng != null && enabled()) {
+        Minecraft mc = Minecraft.getInstance();
+        if (rng != null && enabled() && mc.player != null) {
+            THROWS.onThrow(mc.player, rng);
             rng.onSteps(PlayerRngTracker.STEPS_PER_THROW);
         }
+    }
+
+    /** Mixin entry point: an entity spawn packet was handled on the client thread. */
+    public static void onEntitySpawned(ClientboundAddEntityPacket packet) {
+        Minecraft mc = Minecraft.getInstance();
+        if (rng != null && enabled() && mc.player != null) {
+            THROWS.onEntitySpawned(packet, mc.player, rng);
+        }
+    }
+
+    /** Throws {@code count} items from the selected slot and cracks the RNG from their velocities. */
+    public static boolean startThrowCrack(int count) {
+        if (rng == null || THROWER.running()) {
+            return false;
+        }
+        THROWS.startCrack(count);
+        THROWER.start(count, () -> {
+        });
+        return true;
+    }
+
+    public static Optional<Plan> lastPlan() {
+        return Optional.ofNullable(lastPlan);
+    }
+
+    public static boolean throwing() {
+        return THROWER.running();
+    }
+
+    /** Plans in the background; prints the plan and, unless {@code simulate}, starts throwing. */
+    public static void want(Request request, boolean simulate) {
+        Minecraft mc = Minecraft.getInstance();
+        if (rng == null || cracker == null || mc.getConnection() == null) {
+            chat("Not connected to a world.");
+            return;
+        }
+        if (rng.state() != PlayerRngTracker.State.CRACKED) {
+            chat(rng.state() == PlayerRngTracker.State.UNCERTAIN
+                    ? "The player RNG needs re-verifying first (" + rng.uncertainReason() + "): enchant once, or run /enchcrack rng throw."
+                    : "Crack the player RNG first: /enchcrack rng throw (or enchant twice).");
+            return;
+        }
+        if (THROWER.running()) {
+            chat("Still throwing items for the previous plan.");
+            return;
+        }
+        long state = rng.rngState().getAsLong();
+        long stepsAtStart = rng.knownSteps();
+        Integer seed = cracker.seed().orElse(null);
+        int[] shelves;
+        if (EnchCrackConfig.VARY_BOOKSHELVES.get()) {
+            shelves = new int[16];
+            for (int i = 0; i < 16; i++) {
+                shelves[i] = i;
+            }
+        } else {
+            shelves = new int[] {EnchCrackConfig.BOOKSHELF_COUNT.get()};
+        }
+        int maxThrows = EnchCrackConfig.MAX_THROWS.get();
+        var registry = mc.getConnection().registryAccess().registryOrThrow(Registries.ENCHANTMENT);
+        AtomicBoolean cancelled = planning;
+        PlayerRngTracker tracker = rng;
+        chat("Planning...");
+        BACKGROUND.execute(() -> {
+            Optional<Plan> plan = Planner.plan(request, state, seed, shelves, maxThrows, registry, cancelled::get);
+            mc.execute(() -> {
+                if (cancelled.get() || tracker != rng) {
+                    return;
+                }
+                if (plan.isEmpty()) {
+                    chat("No plan within " + maxThrows + " throws" + (EnchCrackConfig.VARY_BOOKSHELVES.get() ? "" : " at "
+                            + shelves[0] + " bookshelves") + ". Ask for less, or allow more throws or other bookshelf counts in the config.");
+                    return;
+                }
+                if (tracker.knownSteps() != stepsAtStart || tracker.state() != PlayerRngTracker.State.CRACKED) {
+                    chat("The player RNG moved while planning. Run the command again.");
+                    return;
+                }
+                Plan p = plan.get();
+                lastPlan = p;
+                chat("Plan for the " + p.item().getHoverName().getString() + ": " + p.result());
+                p.steps().forEach(EnchCrackClient::chat);
+                if (simulate) {
+                    chat("(--simulate: nothing was thrown.)");
+                } else if (p.throwCount() > 0) {
+                    THROWER.start(p.throwCount(), () -> chat("Done throwing. Now do step " + 2 + "."));
+                }
+            });
+        });
     }
 
     private static void chat(String text) {
@@ -130,6 +240,7 @@ public final class EnchCrackClient {
         }
         cracker.tick();
         WATCHER.tick(cracker);
+        THROWER.tick();
     }
 
     private static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {

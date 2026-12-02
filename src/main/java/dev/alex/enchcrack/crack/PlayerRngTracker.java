@@ -56,6 +56,10 @@ public final class PlayerRngTracker {
     private State state = State.UNCRACKED;
     private long rngState;
     private long totalSteps;
+    /** Every known step since the session started, cracked or not (a clock for throw cracking). */
+    private long knownSteps;
+    /** How many times something may have used the RNG uncounted. */
+    private long unknownEvents;
     @Nullable
     private String uncertainReason;
 
@@ -89,6 +93,7 @@ public final class PlayerRngTracker {
         }
         stepsSinceEnchant = 0;
         cleanSinceEnchant = true;
+        knownSteps += STEPS_PER_ENCHANT;
         if (state == State.UNCRACKED) {
             state = State.CRACKING;
         }
@@ -125,6 +130,7 @@ public final class PlayerRngTracker {
     /** The RNG was used a known number of steps (for example 4 per item thrown). */
     public void onSteps(long steps) {
         stepsSinceEnchant += steps;
+        knownSteps += steps;
         if (state == State.CRACKED || state == State.UNCERTAIN) {
             advance(steps);
         }
@@ -133,6 +139,7 @@ public final class PlayerRngTracker {
     /** Something may have used the RNG an unknown number of times. */
     public void onUnknownUse(String reason) {
         cleanSinceEnchant = false;
+        unknownEvents++;
         if (state == State.CRACKED) {
             state = State.UNCERTAIN;
             uncertainReason = reason;
@@ -142,6 +149,7 @@ public final class PlayerRngTracker {
 
     /** A predicted enchantment seed was wrong: the prediction is lost. */
     public void onPredictionFailed() {
+        unknownEvents++;
         if (state == State.CRACKED || state == State.UNCERTAIN) {
             messages.accept("The enchantment seed was not what the player RNG predicted. Something used the RNG"
                     + " without being counted; enchant twice more to crack it again.");
@@ -154,6 +162,31 @@ public final class PlayerRngTracker {
         }
         state = State.CRACKING;
         uncertainReason = null;
+    }
+
+    /** Known steps since the session started; increases with every counted RNG use. */
+    public long knownSteps() {
+        return knownSteps;
+    }
+
+    public long unknownEvents() {
+        return unknownEvents;
+    }
+
+    /**
+     * Adopts a state recovered some other way (item throws): {@code state} was the RNG state when
+     * {@link #knownSteps()} was {@code atKnownSteps}. Refused if something uncounted happened since.
+     */
+    public boolean adoptState(long state, long atKnownSteps, long atUnknownEvents) {
+        if (atUnknownEvents != unknownEvents) {
+            return false;
+        }
+        rngState = Lcg.skip(state, knownSteps - atKnownSteps);
+        totalSteps = 0;
+        this.state = State.CRACKED;
+        uncertainReason = null;
+        messages.accept("Player RNG cracked.");
+        return true;
     }
 
     // ---- state ----------------------------------------------------------------------------
@@ -179,7 +212,7 @@ public final class PlayerRngTracker {
 
     public String describe() {
         return switch (state) {
-            case UNCRACKED -> "not cracked. Enchant twice (and let the seed be found each time)";
+            case UNCRACKED -> "not cracked. Use /enchcrack rng throw, or enchant twice";
             case CRACKING -> {
                 long known = enchants.stream().filter(e -> e.seed != null).count();
                 yield "cracking: " + known + " of the needed 2 enchantment seeds in a row";

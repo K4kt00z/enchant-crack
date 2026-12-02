@@ -2,6 +2,20 @@ package dev.alex.enchcrack.command;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.BoolArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.core.Holder;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.EnchantmentTags;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.Enchantment;
 import com.mojang.brigadier.context.CommandContext;
 import dev.alex.enchcrack.EnchCrack;
 import dev.alex.enchcrack.client.EnchCrackClient;
@@ -61,11 +75,100 @@ public final class EnchCrackCommands {
                                                 : "Full search off: using the seed bits the server sends. Collecting again.";
                                     });
                                 }))))
-                .then(Commands.literal("rng").executes(EnchCrackCommands::rng))
+                .then(Commands.literal("rng").executes(EnchCrackCommands::rng)
+                        .then(Commands.literal("throw")
+                                .executes(ctx -> throwCrack(ctx, 8))
+                                .then(Commands.argument("count", IntegerArgumentType.integer(4, 64))
+                                        .executes(ctx -> throwCrack(ctx, IntegerArgumentType.getInteger(ctx, "count"))))))
+                .then(Commands.literal("want")
+                        .then(Commands.argument("spec", StringArgumentType.greedyString())
+                                .suggests(EnchCrackCommands::suggestWant)
+                                .executes(EnchCrackCommands::want)))
                 // Test oracle: reads the real state from the integrated server. Singleplayer only.
                 .then(Commands.literal("debug")
                         .requires(source -> Minecraft.getInstance().hasSingleplayerServer())
                         .then(Commands.literal("rng").executes(EnchCrackCommands::debugRng))));
+    }
+
+    private static int throwCrack(CommandContext<CommandSourceStack> ctx, int count) {
+        if (!EnchCrackClient.startThrowCrack(count)) {
+            send(ctx, Component.literal("Can't start: not connected, or already throwing.").withStyle(ChatFormatting.RED));
+            return 0;
+        }
+        send(ctx, Component.literal("Throwing " + count + " items from the selected hotbar slot. Stand still and don't"
+                + " turn until they're all thrown."));
+        return 1;
+    }
+
+    private static Optional<Registry<Enchantment>> enchantmentRegistry() {
+        Minecraft mc = Minecraft.getInstance();
+        return mc.getConnection() == null ? Optional.empty()
+                : Optional.of(mc.getConnection().registryAccess().registryOrThrow(Registries.ENCHANTMENT));
+    }
+
+    private static int want(CommandContext<CommandSourceStack> ctx) {
+        Optional<Registry<Enchantment>> registry = enchantmentRegistry();
+        if (registry.isEmpty()) {
+            send(ctx, Component.literal("Not connected to a world.").withStyle(ChatFormatting.RED));
+            return 0;
+        }
+        WantSpec.Result result = WantSpec.parse(StringArgumentType.getString(ctx, "spec"),
+                id -> registry.get().getHolder(ResourceKey.create(Registries.ENCHANTMENT, id)).map(h -> (Holder<Enchantment>) h));
+        if (result.parsed().isEmpty()) {
+            send(ctx, Component.literal(result.error()).withStyle(ChatFormatting.RED));
+            return 0;
+        }
+        Optional<String> impossible = dev.alex.enchcrack.plan.Planner.impossible(result.parsed().get().request(), registry.get());
+        if (impossible.isPresent()) {
+            send(ctx, Component.literal(impossible.get()).withStyle(ChatFormatting.RED));
+            return 0;
+        }
+        EnchCrackClient.want(result.parsed().get().request(), result.parsed().get().simulate());
+        return 1;
+    }
+
+    /** Suggests the next token of a want spec: item, mode word, enchantment or level. */
+    private static CompletableFuture<Suggestions> suggestWant(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
+        String text = builder.getRemaining();
+        int lastSpace = text.lastIndexOf(' ');
+        SuggestionsBuilder b = builder.createOffset(builder.getStart() + lastSpace + 1);
+        String[] done = text.substring(0, Math.max(0, lastSpace)).trim().isEmpty() ? new String[0]
+                : text.substring(0, lastSpace).trim().split("\\s+");
+        String prefix = text.substring(lastSpace + 1).toLowerCase(java.util.Locale.ROOT);
+        java.util.function.Consumer<String> offer = s -> {
+            if (s.startsWith(prefix) || s.startsWith("minecraft:" + prefix)) {
+                b.suggest(s);
+            }
+        };
+        if (done.length == 0) {
+            BuiltInRegistries.ITEM.stream().map(ItemStack::new).filter(s -> s.isEnchantable() && s.getEnchantmentValue() > 0)
+                    .map(s -> BuiltInRegistries.ITEM.getKey(s.getItem()).getPath()).sorted().forEach(offer);
+            return b.buildFuture();
+        }
+        String previous = done[done.length - 1];
+        boolean afterMode = previous.equals("with") || previous.equals("without") || previous.equals("exactly");
+        if (afterMode) {
+            enchantmentRegistry().flatMap(r -> r.getTag(EnchantmentTags.IN_ENCHANTING_TABLE)).ifPresent(tag ->
+                    tag.stream().forEach(h -> h.unwrapKey().ifPresent(k -> offer.accept(
+                            k.location().getNamespace().equals("minecraft") ? k.location().getPath() : k.location().toString()))));
+            return b.buildFuture();
+        }
+        if (done.length >= 2 && !done[done.length - 2].equals("without")) {
+            String mode = done[done.length - 2];
+            if (mode.equals("with") || mode.equals("exactly")) {
+                ResourceLocation id = ResourceLocation.tryParse(previous);
+                enchantmentRegistry().flatMap(r -> id == null ? Optional.empty()
+                        : r.getOptional(id)).ifPresent(e -> {
+                            for (int level = e.getMinLevel(); level <= e.getMaxLevel(); level++) {
+                                offer.accept(String.valueOf(level));
+                            }
+                        });
+            }
+        }
+        for (String word : new String[] {"with", "without", "exactly", WantSpec.SIMULATE}) {
+            offer.accept(word);
+        }
+        return b.buildFuture();
     }
 
     private static int rng(CommandContext<CommandSourceStack> ctx) {
@@ -120,8 +223,11 @@ public final class EnchCrackCommands {
                 .append(Component.literal(" - show mod and cracking state").withStyle(ChatFormatting.GRAY)));
         send(ctx, Component.literal("/" + ROOT + " seed [reset|cancel|fullsearch <true|false>]").withStyle(ChatFormatting.YELLOW)
                 .append(Component.literal(" - enchantment seed cracking").withStyle(ChatFormatting.GRAY)));
-        send(ctx, Component.literal("/" + ROOT + " rng").withStyle(ChatFormatting.YELLOW)
-                .append(Component.literal(" - player RNG cracking state").withStyle(ChatFormatting.GRAY)));
+        send(ctx, Component.literal("/" + ROOT + " rng [throw [count]]").withStyle(ChatFormatting.YELLOW)
+                .append(Component.literal(" - player RNG state; throw items to crack it").withStyle(ChatFormatting.GRAY)));
+        send(ctx, Component.literal("/" + ROOT + " want <item> (with|without|exactly) <enchantment> [level] ... [--simulate]")
+                .withStyle(ChatFormatting.YELLOW)
+                .append(Component.literal(" - plan an enchant").withStyle(ChatFormatting.GRAY)));
         send(ctx, Component.literal("/" + ROOT + " help").withStyle(ChatFormatting.YELLOW)
                 .append(Component.literal(" - this list").withStyle(ChatFormatting.GRAY)));
         return 1;

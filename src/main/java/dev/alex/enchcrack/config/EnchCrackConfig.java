@@ -15,6 +15,7 @@ public final class EnchCrackConfig {
     public static final ModConfigSpec.IntValue THROWS_PER_TICK;
     public static final ModConfigSpec.BooleanValue VARY_BOOKSHELVES;
     public static final ModConfigSpec.IntValue BOOKSHELF_COUNT;
+    public static final ModConfigSpec.IntValue MAX_THROWS;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -46,6 +47,10 @@ public final class EnchCrackConfig {
                 .comment("Bookshelf count the planner assumes when 'varyBookshelves' is off.")
                 .translation("enchcrack.configuration.bookshelfCount")
                 .defineInRange("bookshelfCount", MAX_BOOKSHELF_POWER, 0, MAX_BOOKSHELF_POWER);
+        MAX_THROWS = builder
+                .comment("The most item throws a plan may ask for.")
+                .translation("enchcrack.configuration.maxThrows")
+                .defineInRange("maxThrows", 2000, 0, 100_000);
         builder.pop();
 
         SPEC = builder.build();

@@ -6,5 +6,6 @@
   "enchcrack.configuration.planner": "Planner",
   "enchcrack.configuration.throwsPerTick": "Item throws per tick",
   "enchcrack.configuration.varyBookshelves": "Planner may vary bookshelves",
-  "enchcrack.configuration.bookshelfCount": "Fixed bookshelf count"
+  "enchcrack.configuration.bookshelfCount": "Fixed bookshelf count",
+  "enchcrack.configuration.maxThrows": "Most item throws per plan"
 }
