@@ -414,6 +414,33 @@ library; its license needs checking before any use.
   vanilla server through a 300 ms round trip, a plan worked and the next seed matched
   `/data get entity Dev XpSeed`.
 
+## The RNG guard (Phase 6)
+
+Class (a) actions from §5 are stopped where the client would start them, so the client never
+applies anything the server doesn't also see:
+
+| Action | Hook | Why there |
+|---|---|---|
+| Drop key, Ctrl+Q | `LocalPlayer#drop` (HEAD, returns false) | before `removeFromSelected` and the packet |
+| Q over a slot, click outside with an item | `MultiPlayerGameMode#handleInventoryMouseClick` (HEAD, cancel) | before the client's `clicked()` and the packet |
+| Same, creative inventory | `ScreenEvent.KeyPressed.Pre` / `MouseButtonPressed.Pre`, using the screen's own `hasClickedOutside` | the creative screen changes its slots itself before telling the server |
+| Starting to sprint | `LivingEntity#setSprinting(true)` on the local player (HEAD, cancel) | the client then never sends START_SPRINTING |
+| Eating, chorus fruit, equipping armor, loaded crossbow, wind charge | `InputEvent.InteractionKeyMappingTriggered` (cancel) | before `useItem` |
+| Armor/offhand slot clicks, shift-click of armor, anvil result | `handleInventoryMouseClick` (cancel) | as above |
+
+Class (b) events are detected on the client each tick and mark the RNG uncertain: the player's
+hurt time or health went down (hurt sound), in water or swimming (splash, swim sounds), in lava
+or on fire, a visible mob effect (per-tick particle roll), standing on a
+`#crystal_sound_blocks` block. These are heuristics: the next enchant's prediction check (or a
+throw that flies differently than predicted) catches what they miss. Swimming and walking on
+amethyst can't be blocked at the input level without taking movement away, so they are
+detected rather than blocked.
+
+In game (singleplayer): with the guard on, two drop-key presses, a sprint and two Q-over-slot
+throws in a screen left the item stack and the RNG state exactly as before (0 steps followed,
+still equal to the server's state). `/damage` made the RNG uncertain and planning was refused
+until a throw re-crack.
+
 ## Differences from the prompt's assumptions
 
 1. **The client already knows 16 of the 32 seed bits** on vanilla servers, and **all 32** on NeoForge

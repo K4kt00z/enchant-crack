@@ -69,6 +69,8 @@ import org.slf4j.Logger;
  * drop                         press the drop key once (drops one item from the selected slot)
  * select &lt;n&gt;                   select hotbar slot n (0-8)
  * if &lt;a&gt; &lt;b&gt; &lt;step&gt;          run the step only if a equals b
+ * sprint                       try to start sprinting; ${sprinting} says whether it worked
+ * expect-hotbar &lt;slot&gt; &lt;count&gt; the hotbar slot holds exactly count items
  * plan-ready                   wait for a new Enchant Cracker plan and its throws; sets ${dummy}, ${slot}, ${plannedSeed}
  * expect-table &lt;regex&gt;         the table item's enchantments ("sharpness 4, unbreaking 2") must match
  * log &lt;text&gt;                   write to the log
@@ -354,6 +356,23 @@ public final class HarnessMod {
                     fail("expect-table " + arg + " -- table item has: " + text);
                     next();
                 }
+            }
+            case "sprint" -> {
+                // What the client does when sprinting starts; the result is in ${sprinting}.
+                mc.player.setSprinting(true);
+                vars.put("sprinting", String.valueOf(mc.player.isSprinting()));
+                mc.player.setSprinting(false);
+                next();
+            }
+            case "expect-hotbar" -> {
+                String[] p = arg.split(" ");
+                int count = mc.player.getInventory().getItem(Integer.parseInt(p[0])).getCount();
+                if (count == Integer.parseInt(p[1])) {
+                    pass("expect-hotbar " + arg);
+                } else {
+                    fail("expect-hotbar " + arg + " -- has " + count);
+                }
+                next();
             }
             case "close" -> {
                 mc.player.closeContainer();

@@ -52,6 +52,9 @@ public final class EnchCrackClient {
         gameBus.addListener(EnchCrackClient::onRightClickBlock);
         gameBus.addListener(EnchCrackClient::onClone);
         gameBus.addListener(EnchCrackClient::onScreenOpening);
+        gameBus.addListener(RngGuard::onInteraction);
+        gameBus.addListener(RngGuard::onScreenKey);
+        gameBus.addListener(RngGuard::onScreenClick);
     }
 
     /** The player-RNG tracker for the current connection, if connected. */
@@ -241,6 +244,7 @@ public final class EnchCrackClient {
         cracker.tick();
         WATCHER.tick(cracker);
         THROWER.tick();
+        RngGuard.tick();
     }
 
     private static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {

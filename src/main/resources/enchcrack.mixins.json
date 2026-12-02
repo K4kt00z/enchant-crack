@@ -5,8 +5,10 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [],
   "client": [
+    "AbstractContainerScreenInvoker",
     "ClientPacketListenerMixin",
     "LegacyRandomSourceAccessor",
+    "LivingEntityMixin",
     "LocalPlayerAccessor",
     "LocalPlayerMixin",
     "MultiPlayerGameModeMixin"

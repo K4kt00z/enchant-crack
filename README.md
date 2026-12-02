@@ -9,8 +9,8 @@ Servers don't need the mod. It registers no network channels, so it can join van
 
 > **Status:** early development. Done so far: the project skeleton, the simulation core (an
 > exact model of the enchanting table, checked against the real game), cracking the
-> enchantment seed, cracking and following the player RNG, and planning. The RNG guard and
-> server-compatibility checks are not implemented yet. See
+> enchantment seed, cracking and following the player RNG, planning, and the RNG guard.
+> Server-compatibility checks are not implemented yet. See
 > [`docs/MECHANICS.md`](docs/MECHANICS.md) for the game mechanics this is built on.
 
 ## Requirements
@@ -78,6 +78,7 @@ and Mesa's software OpenGL renderer. Script syntax is documented in
 | `harness/phase4-vanilla.txt` | a vanilla server | two cracked seeds crack the RNG; after throws, the predicted seed equals the server's |
 | `harness/phase5-singleplayer.txt` | singleplayer | the RNG is cracked from 8 throws; three chained plans (sword, book, pickaxe without Silk Touch) give what was asked |
 | `harness/phase5-vanilla.txt` | a vanilla server | throw crack and a plan; the resulting seed equals the server's |
+| `harness/phase6-singleplayer.txt` | singleplayer | the guard blocks drops, sprinting and screen throws with no desync; damage makes the RNG uncertain; re-crack; bypass |
 
 Scripts for a vanilla server need one running. `scripts/vanilla-server.sh` downloads the
 official 1.21.1 server, checks its SHA-1 and starts it with a fresh flat world, offline mode and
@@ -138,9 +139,27 @@ key, throwing from inventory screens, creative-inventory drops). Other things al
 (taking damage, potion effects, sprinting, swimming, eating; see `docs/MECHANICS.md` §5). The
 next enchant checks the prediction: if the seed differs, the mod says so and needs two more
 enchants. Dying or leaving the End gives you a new player entity and a new generator.
-Blocking your own RNG-using actions while cracked is planned for a later phase. Every item you
-throw while it's cracked is checked too: if it flies differently than predicted, the mod marks
-the RNG uncertain.
+Every item you throw while it's cracked is checked too: if it flies differently than
+predicted, the mod marks the RNG uncertain.
+
+### The RNG guard
+
+While the RNG is known, the mod stops your own actions that would use it, before your client
+carries them out (so nothing gets out of sync), and says so above the hotbar:
+
+* dropping items (Q, Ctrl+Q), throwing them out of inventory screens or clicking outside them
+  with an item (the mod's own planned throws still go through)
+* starting to sprint
+* eating, equipping armor (right-click or armor slots), shooting a loaded crossbow, throwing a
+  wind charge, taking an anvil result
+
+Things you can't simply not do make the RNG **uncertain** instead: taking damage, being in
+water, lava or fire, having a potion effect with particles, walking on amethyst. While it's
+uncertain, `/enchcrack want` refuses to plan. Enchant once (if the seed comes out as predicted,
+it's confirmed) or run `/enchcrack rng throw` to re-crack it.
+
+`/enchcrack guard bypass` lets blocked actions through; they then make the RNG uncertain (except
+throws, which are counted exactly). `guard.rngGuard = false` in the config turns the guard off.
 
 ## Getting the enchantments you want
 
@@ -181,6 +200,7 @@ server.
 | `/enchcrack seed fullsearch <true\|false>` | Ignore the seed bits the server sends and search all seeds |
 | `/enchcrack rng` | Show the player RNG state and the next enchantment seed |
 | `/enchcrack rng throw [count]` | Throw items from the selected slot and crack the RNG from them (default 8) |
+| `/enchcrack guard [bypass]` | Show the RNG guard status, or toggle letting blocked actions through |
 | `/enchcrack want <item> (with\|without\|exactly) <enchantment> [level] ... [--simulate]` | Plan an enchant and throw the items for it |
 | `/enchcrack debug rng` | Singleplayer only: compare the prediction with the real state on the integrated server |
 

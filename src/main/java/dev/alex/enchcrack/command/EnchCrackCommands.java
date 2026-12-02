@@ -80,6 +80,21 @@ public final class EnchCrackCommands {
                                 .executes(ctx -> throwCrack(ctx, 8))
                                 .then(Commands.argument("count", IntegerArgumentType.integer(4, 64))
                                         .executes(ctx -> throwCrack(ctx, IntegerArgumentType.getInteger(ctx, "count"))))))
+                .then(Commands.literal("guard")
+                        .executes(ctx -> {
+                            send(ctx, line("RNG guard", !EnchCrackConfig.RNG_GUARD.get() ? "off in the config"
+                                    : dev.alex.enchcrack.client.RngGuard.bypassed() ? "bypassed (actions go through and make the RNG uncertain)"
+                                    : "on (blocks your own RNG-using actions while the RNG is known)"));
+                            return 1;
+                        })
+                        .then(Commands.literal("bypass").executes(ctx -> {
+                            boolean on = !dev.alex.enchcrack.client.RngGuard.bypassed();
+                            dev.alex.enchcrack.client.RngGuard.setBypass(on);
+                            send(ctx, Component.literal(on
+                                    ? "RNG guard bypassed. Blocked actions now go through, and the RNG becomes uncertain when you use one."
+                                    : "RNG guard active again."));
+                            return 1;
+                        })))
                 .then(Commands.literal("want")
                         .then(Commands.argument("spec", StringArgumentType.greedyString())
                                 .suggests(EnchCrackCommands::suggestWant)
@@ -225,6 +240,8 @@ public final class EnchCrackCommands {
                 .append(Component.literal(" - enchantment seed cracking").withStyle(ChatFormatting.GRAY)));
         send(ctx, Component.literal("/" + ROOT + " rng [throw [count]]").withStyle(ChatFormatting.YELLOW)
                 .append(Component.literal(" - player RNG state; throw items to crack it").withStyle(ChatFormatting.GRAY)));
+        send(ctx, Component.literal("/" + ROOT + " guard [bypass]").withStyle(ChatFormatting.YELLOW)
+                .append(Component.literal(" - RNG guard status; toggle the bypass").withStyle(ChatFormatting.GRAY)));
         send(ctx, Component.literal("/" + ROOT + " want <item> (with|without|exactly) <enchantment> [level] ... [--simulate]")
                 .withStyle(ChatFormatting.YELLOW)
                 .append(Component.literal(" - plan an enchant").withStyle(ChatFormatting.GRAY)));

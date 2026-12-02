@@ -1,0 +1,70 @@
+# Phase 6 in singleplayer: while the RNG is cracked, the guard blocks the player's own RNG-using
+# actions without desyncing the client, world events make the RNG uncertain, and the RNG can be
+# re-verified. Checked against the integrated server (/enchcrack debug rng).
+# Run: scripts/run-harness.sh harness/phase6-singleplayer.txt
+timeout 400
+run gamemode creative
+run tp Dev 0.5 -60 0.5 0 0
+table 0 -60 3 15
+# Hotbar: 0 cobblestone x64, 1 cobblestone x64 (menu slots 29, 30)
+run give Dev cobblestone 128
+wait 40
+select 0
+clear-chat
+run enchcrack rng throw 8
+expect ^\[EnchCrack\] Player RNG cracked\.$
+# The thrown cobblestone lands at our feet; wait until it's picked up again.
+wait 80
+
+# Drop key: blocked, and the stack is untouched on the client.
+run enchcrack debug rng
+expect ^Predicted RNG state: 0x[0-9a-f]{12}, matches the server$
+drop
+drop
+wait 20
+expect-hotbar 0 64
+# Sprinting: blocked.
+sprint
+assert-equal ${sprinting} false
+# Throwing out of a screen (Q over a slot): blocked, stack untouched.
+use-block 0 -60 3
+wait-screen EnchantmentScreen
+click 29 0 THROW
+click 29 1 THROW
+wait 20
+close
+expect-hotbar 0 64
+wait 20
+run enchcrack rng
+expect ^Player RNG: cracked
+run enchcrack debug rng
+expect ^Predicted RNG state: 0x[0-9a-f]{12}, matches the server$
+
+# A world event: taking damage uses the RNG (hurt sound). The RNG becomes uncertain and
+# planning is refused until it is re-verified.
+run gamemode survival
+wait 10
+run damage Dev 1 minecraft:generic
+wait 20
+run enchcrack rng
+expect ^Player RNG: uncertain \(you took damage\)$
+run enchcrack want diamond_sword with sharpness 1
+expect needs re-verifying first
+run gamemode creative
+wait 10
+# Re-crack by throwing (the mod's own throws are not blocked).
+select 1
+clear-chat
+run enchcrack rng throw 8
+expect ^\[EnchCrack\] Player RNG cracked\.$
+wait 20
+run enchcrack debug rng
+expect ^Predicted RNG state: 0x[0-9a-f]{12}, matches the server$
+
+# Bypass: sprinting goes through, and the RNG becomes uncertain instead.
+run enchcrack guard bypass
+expect guard bypassed
+sprint
+assert-equal ${sprinting} true
+run enchcrack rng
+expect ^Player RNG: uncertain \(sprinting while the guard was bypassed\)$

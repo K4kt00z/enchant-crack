@@ -19,10 +19,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(MultiPlayerGameMode.class)
 public class MultiPlayerGameModeMixin {
     /** Mirrors the throw cases of AbstractContainerMenu#doClick, before the client applies the click. */
-    @Inject(method = "handleInventoryMouseClick", at = @At("HEAD"))
+    @Inject(method = "handleInventoryMouseClick", at = @At("HEAD"), cancellable = true)
     private void enchcrack$onClick(int containerId, int slotId, int button, ClickType clickType, Player player, CallbackInfo ci) {
         AbstractContainerMenu menu = player.containerMenu;
         if (containerId != menu.containerId) {
+            return;
+        }
+        // Cancelled before the client applies the click and before the packet is sent: no desync.
+        if (dev.alex.enchcrack.client.RngGuard.blockClick(menu, slotId, button, clickType, player)) {
+            ci.cancel();
             return;
         }
         boolean outside = slotId == -999 && (clickType == ClickType.PICKUP || clickType == ClickType.QUICK_MOVE)
